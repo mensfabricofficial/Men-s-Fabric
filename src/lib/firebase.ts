@@ -15,12 +15,53 @@ let auth: Auth;
 let db: Firestore;
 let storage: FirebaseStorage;
 
+const ACTIVE_PROJECT_KEY = 'mf_active_firebase_project_v1';
+
+function resetStaleProjectCachesIfProjectChanged() {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const prevProject = window.localStorage.getItem(ACTIVE_PROJECT_KEY);
+    if (prevProject !== firebaseConfig.projectId) {
+      const projectCacheKeys = [
+        'selvee_products_catalog_v3',
+        'selvee_categories_catalog_v3',
+        'selvee_banners_catalog_v3',
+        'selvee_site_settings_v3',
+        'selvee_delivery_zones_v3',
+        'selvee_coupons_catalog_v3',
+        'selvee_notifications_cache_v1',
+        'selvee_stock_movements_v1',
+        'mf_placed_orders_v2',
+        'mf_customer_orders_cache_v1',
+        'mf_registered_customers_v1',
+        'mf_crm_customers_v1',
+        'mf_custom_api_config',
+        'mf_admin_staff_session_v1',
+        'mf_size_guides_v1',
+        'mf_pos_purchases_v1',
+        'mf_pos_expenses_v1',
+        'mf_pos_sales_returns_v1',
+        'mf_pos_held_sales_v1',
+        'mf_pos_suppliers_v1',
+        'mf_pos_sales_targets_v1',
+        'mf_pos_target_archives_v1',
+        'mf_staff_activity_logs_v1',
+      ];
+      projectCacheKeys.forEach((k) => window.localStorage.removeItem(k));
+      window.localStorage.setItem(ACTIVE_PROJECT_KEY, firebaseConfig.projectId);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function createFirestoreInstance(firebaseApp: FirebaseApp): Firestore {
+  resetStaleProjectCachesIfProjectChanged();
   cleanupFirestoreAndBloatStorage();
   try {
     return initializeFirestore(firebaseApp, {
       localCache: memoryLocalCache(),
-      experimentalForceLongPolling: true,
+      experimentalAutoDetectLongPolling: true,
       ignoreUndefinedProperties: true,
     });
   } catch {

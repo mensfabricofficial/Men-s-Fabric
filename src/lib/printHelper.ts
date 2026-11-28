@@ -40,6 +40,11 @@ export const printElementById = (
       .join('\n');
 
     const isThermal = format === 'thermal';
+    const hasFrankRuhlLink = styleTags.includes('Frank+Ruhl+Libre');
+    const invoiceFontLink =
+      !isThermal && !hasFrankRuhlLink
+        ? '<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300..900&display=swap" rel="stylesheet">'
+        : '';
 
     frameDoc.open();
     frameDoc.write(`
@@ -49,6 +54,7 @@ export const printElementById = (
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <title>${documentTitle}</title>
+          ${invoiceFontLink}
           ${styleTags}
           <style>
             @page {
@@ -57,10 +63,14 @@ export const printElementById = (
             }
             html, body {
               background: #ffffff !important;
-              color: #000000 !important;
+              color: #171717 !important;
               margin: 0 !important;
               padding: 0 !important;
-              font-family: ${isThermal ? 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' : '"Satoshi", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'};
+              font-family: ${
+                isThermal
+                  ? 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
+                  : "'Frank Ruhl Libre', 'Hind Siliguri', Georgia, serif"
+              };
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
             }
@@ -71,9 +81,22 @@ export const printElementById = (
               width: ${isThermal ? '80mm' : '100%'} !important;
               max-width: ${isThermal ? '80mm' : '100%'} !important;
               margin: ${isThermal ? '0 auto' : '0'} !important;
-              padding: ${isThermal ? '4mm' : '5mm'} !important;
+              padding: ${isThermal ? '4mm' : '0'} !important;
               display: block !important;
               visibility: visible !important;
+            }
+            ${
+              !isThermal
+                ? `
+            #${elementId} .invoice-a4-sheet {
+              min-height: 271mm !important;
+              display: flex !important;
+              flex-direction: column !important;
+              justify-content: space-between !important;
+              font-family: 'Frank Ruhl Libre', 'Hind Siliguri', Georgia, serif !important;
+            }
+            `
+                : ''
             }
           </style>
         </head>
@@ -86,8 +109,7 @@ export const printElementById = (
     `);
     frameDoc.close();
 
-    // Give iframe time to load images and fonts
-    setTimeout(() => {
+    const triggerPrint = () => {
       try {
         iframe.contentWindow?.focus();
         iframe.contentWindow?.print();
@@ -95,13 +117,21 @@ export const printElementById = (
         console.warn('Iframe print failed, falling back to window.print():', err);
         window.print();
       } finally {
-        // Clean up iframe after 2 seconds
         setTimeout(() => {
           const frame = document.getElementById('mf-dedicated-print-frame');
           if (frame) frame.remove();
         }, 2000);
       }
-    }, 400);
+    };
+
+    const fontsReady = (frameDoc as Document & { fonts?: FontFaceSet }).fonts?.ready;
+    if (fontsReady) {
+      Promise.race([fontsReady, new Promise((resolve) => setTimeout(resolve, 750))]).then(() => {
+        setTimeout(triggerPrint, 120);
+      });
+    } else {
+      setTimeout(triggerPrint, 450);
+    }
   } catch (err) {
     console.warn('Dedicated print error, falling back:', err);
     window.print();

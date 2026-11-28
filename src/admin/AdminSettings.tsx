@@ -25,7 +25,8 @@ import {
   Check,
   X,
   Clock,
-  Globe
+  Globe,
+  FileText
 } from 'lucide-react';
 import { SiteSettings, PaymentSettings, MfsGatewayConfig } from '../types';
 import { settingsService, defaultSettings, defaultPaymentSettings } from '../services/settingsService';
@@ -352,6 +353,15 @@ export const AdminSettings: React.FC = () => {
               {devices.filter((d) => d.status === 'pending').length}
             </span>
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('selvee_navigate', { detail: '/admin?tab=invoice_builder' }))}
+          className="pb-3 px-4 flex items-center gap-2 border-b-2 border-transparent text-neutral-500 hover:text-black transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <FileText className="w-4 h-4" />
+          <span>Demo Invoice Designer</span>
         </button>
       </div>
 

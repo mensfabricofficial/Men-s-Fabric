@@ -495,6 +495,7 @@ export type AdminTabId =
   | 'notifications'
   | 'admins'
   | 'audit'
+  | 'invoice_builder'
   | 'settings';
 
 export type OrderActionPermission =
@@ -806,6 +807,57 @@ export interface PaymentSettings {
   rocket: MfsGatewayConfig;
 }
 
+export interface InvoiceCustomField {
+  id: string;
+  label: string;
+  value: string;
+  placement: 'meta' | 'payment' | 'footer';
+}
+
+export interface InvoiceConfig {
+  invoiceTitle: string;
+  showLogo: boolean;
+  showStoreAddress: boolean;
+  showStorePhone: boolean;
+  showStoreEmail: boolean;
+  showStatusBadge: boolean;
+  showBarcode: boolean;
+
+  showOrderRef: boolean;
+  showIssueDate: boolean;
+  showIssueTime: boolean;
+  showOrderStatus: boolean;
+  showDeliveryZone: boolean;
+
+  showCustomerPhone: boolean;
+  showCustomerEmail: boolean;
+  showShippingAddress: boolean;
+  showCustomerNote: boolean;
+
+  showPaymentMethod: boolean;
+  showPaymentStatus: boolean;
+  showCurrency: boolean;
+  showSenderNumber: boolean;
+  showTransactionId: boolean;
+  showDeliveryBenefit: boolean;
+
+  showSku: boolean;
+  showVariant: boolean;
+  showUnitPrice: boolean;
+
+  showSummaryNote: boolean;
+  qualityNoteText: string;
+  showDiscountRows: boolean;
+  showPaidDueRows: boolean;
+  showExchangePolicy: boolean;
+  exchangePolicyTitle: string;
+  exchangePolicyText: string;
+  showSignature: boolean;
+  signatureLabel: string;
+
+  customFields: InvoiceCustomField[];
+}
+
 export interface SiteSettings {
   storeName: string;
   storeDescription: string;
@@ -824,6 +876,7 @@ export interface SiteSettings {
   freeDeliveryMinQtyActive?: boolean;
   freeDeliveryMinQty?: number;
   paymentSettings?: PaymentSettings;
+  invoiceConfig?: InvoiceConfig;
 }
 
 export interface CustomerProfile {

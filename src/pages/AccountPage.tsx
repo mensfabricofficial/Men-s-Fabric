@@ -100,7 +100,16 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
     if (t === 'orders' || t === 'addresses' || t === 'profile') return t;
     return 'profile';
   });
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orders, setOrders] = useState<Order[]>(() =>
+    currentUser
+      ? orderService.getInstantCustomerOrders(
+          currentUser.uid,
+          currentUser.email || undefined,
+          customerProfile?.phone || undefined
+        )
+      : []
+  );
+  const hasLoadedOrdersRef = React.useRef(orders.length > 0);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersPage, setOrdersPage] = useState(1);
   const [selectedInvoiceOrder, setSelectedInvoiceOrder] = useState<Order | null>(null);
@@ -145,19 +154,48 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
     }
   }, [customerProfile, currentUser]);
 
-  // Load orders with multi-identifier lookup (UID, email, and phone)
+  // Load orders immediately from instant cache, then sync live updates in background
   useEffect(() => {
-    if (currentUser) {
+    if (!currentUser) {
+      hasLoadedOrdersRef.current = false;
+      setOrders([]);
+      setOrdersLoading(false);
+      return;
+    }
+    let cancelled = false;
+    const instant = orderService.getInstantCustomerOrders(
+      currentUser.uid,
+      currentUser.email || undefined,
+      customerProfile?.phone || undefined
+    );
+    if (instant.length > 0) {
+      hasLoadedOrdersRef.current = true;
+      setOrders(instant);
+      setOrdersLoading(false);
+    } else if (!hasLoadedOrdersRef.current) {
       setOrdersLoading(true);
-      orderService.getCustomerOrders(
+    }
+
+    orderService
+      .getCustomerOrders(
         currentUser.uid,
         currentUser.email || undefined,
         customerProfile?.phone || undefined
       )
-        .then(setOrders)
-        .finally(() => setOrdersLoading(false));
-    }
-  }, [currentUser, customerProfile]);
+      .then((list) => {
+        if (!cancelled) {
+          hasLoadedOrdersRef.current = true;
+          setOrders(list);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setOrdersLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.uid, currentUser?.email, customerProfile?.phone]);
 
   // Resend cooldown timer
   useEffect(() => {
@@ -175,7 +213,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
 
     try {
       const isRedirectCheckout = window.location.search.includes('redirect=checkout');
-      const adminEmails = ['mensfabricofficial@gmail.com', 'me@admin.com'];
+      const adminEmails = ['selveelifestyle@gmail.com'];
       const enteredEmail = email.toLowerCase().trim();
 
       if (authMode === 'login') {
@@ -250,7 +288,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
     setSocialLoading(provider);
     try {
       const user = provider === 'google' ? await signInWithGoogle() : await signInWithFacebook();
-      const adminEmails = ['mensfabricofficial@gmail.com', 'me@admin.com'];
+      const adminEmails = ['selveelifestyle@gmail.com'];
       if (user.email && adminEmails.includes(user.email.toLowerCase())) {
         onNavigate('/admin');
         return;
@@ -756,7 +794,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
   }
 
   // 2. Email Verification Pending Screen (Enforced for email/password signups; Google & Facebook OAuth bypass this)
-  const isPrimaryAdmin = ['mensfabricofficial@gmail.com', 'me@admin.com'].includes(currentUser.email?.toLowerCase() || '');
+  const isPrimaryAdmin = ['selveelifestyle@gmail.com'].includes(currentUser.email?.toLowerCase() || '');
   const isSocialAccount = currentUser.providerData?.some(
     (p) => p.providerId === 'google.com' || p.providerId === 'facebook.com'
   );

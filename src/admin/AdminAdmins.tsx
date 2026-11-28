@@ -35,6 +35,7 @@ import {
   ORDER_ACTION_OPTIONS,
 } from '../services/staffService';
 import { formatDatePart, formatTimePart, formatDateTime } from '../lib/dateFormat';
+import { ADMIN_CONFIG } from '../lib/firebaseConfig';
 import { AdminPageHeader } from './AdminLayout';
 
 const formatDuration = (ms?: number): string => {
@@ -683,7 +684,7 @@ export const AdminAdmins: React.FC = () => {
                     </div>
                   </td>
                   <td className="p-3.5 font-mono text-[11px]">
-                    <p className="text-neutral-900 font-semibold">mensfabricofficial@gmail.com</p>
+                    <p className="text-neutral-900 font-semibold">{ADMIN_CONFIG.ADMIN_EMAIL}</p>
                     <p className="text-neutral-400">System Super Owner</p>
                   </td>
                   <td className="p-3.5">

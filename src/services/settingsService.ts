@@ -18,7 +18,7 @@ import {
   deleteField,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { Banner, Coupon, DeliveryZone, Review, SiteSettings, AuditLog, PaymentSettings } from '../types';
+import { Banner, Coupon, DeliveryZone, Review, SiteSettings, AuditLog, PaymentSettings, InvoiceConfig } from '../types';
 import { sanitizeForFirestore } from '../lib/firestoreSanitizer';
 import { safeSetLocalStorage } from '../utils/safeStorage';
 import { isFirestoreWriteBackedOff, markFirestoreWriteError } from '../lib/firestoreWriteGuard';
@@ -48,11 +48,61 @@ export const defaultPaymentSettings: PaymentSettings = {
   },
 };
 
+export const defaultInvoiceConfig: InvoiceConfig = {
+  invoiceTitle: 'Invoice',
+  showLogo: true,
+  showStoreAddress: true,
+  showStorePhone: true,
+  showStoreEmail: true,
+  showStatusBadge: true,
+  showBarcode: true,
+
+  showOrderRef: true,
+  showIssueDate: true,
+  showIssueTime: true,
+  showOrderStatus: true,
+  showDeliveryZone: true,
+
+  showCustomerPhone: true,
+  showCustomerEmail: true,
+  showShippingAddress: true,
+  showCustomerNote: true,
+
+  showPaymentMethod: true,
+  showPaymentStatus: true,
+  showCurrency: true,
+  showSenderNumber: false,
+  showTransactionId: false,
+  showDeliveryBenefit: true,
+
+  showSku: true,
+  showVariant: true,
+  showUnitPrice: true,
+
+  showSummaryNote: true,
+  qualityNoteText: 'Every garment is quality inspected, pressed, and sealed prior to dispatch.',
+  showDiscountRows: true,
+  showPaidDueRows: true,
+  showExchangePolicy: true,
+  exchangePolicyTitle: '3-Day Exchange Policy',
+  exchangePolicyText: 'Unworn items with original price tag and invoice attached are eligible for size exchange within 3 days of delivery.',
+  showSignature: true,
+  signatureLabel: 'Authorized Signature',
+
+  customFields: [],
+};
+
+export const mergeInvoiceConfig = (partial?: Partial<InvoiceConfig> | null): InvoiceConfig => ({
+  ...defaultInvoiceConfig,
+  ...(partial || {}),
+  customFields: Array.isArray(partial?.customFields) ? partial.customFields : defaultInvoiceConfig.customFields,
+});
+
 export const defaultSettings: SiteSettings = {
   storeName: 'Selvee',
   storeDescription: 'Premium clothing brand specializing in curated menswear, shirts, panjabi, and contemporary attire.',
   phone: '+880 1700-000000',
-  email: 'mensfabricofficial@gmail.com',
+  email: 'selveelifestyle@gmail.com',
   address: 'Dhaka, Bangladesh',
   whatsapp: '+8801700000000',
   facebookUrl: 'https://facebook.com',
@@ -66,6 +116,7 @@ export const defaultSettings: SiteSettings = {
   freeDeliveryMinQtyActive: true,
   freeDeliveryMinQty: 2,
   paymentSettings: defaultPaymentSettings,
+  invoiceConfig: defaultInvoiceConfig,
 };
 
 const normalizeBrandText = (val: string | undefined, fallback = ''): string => {
@@ -222,6 +273,7 @@ export const getLocalSettings = (): SiteSettings => {
             nagad: { ...defaultPaymentSettings.nagad, ...(parsed?.paymentSettings?.nagad || {}) },
             rocket: { ...defaultPaymentSettings.rocket, ...(parsed?.paymentSettings?.rocket || {}) },
           },
+          invoiceConfig: mergeInvoiceConfig(parsed?.invoiceConfig),
         };
       }
     }
@@ -265,6 +317,7 @@ export const settingsService = {
             nagad: { ...(currentPay.nagad || defaultPaymentSettings.nagad), ...(data?.paymentSettings?.nagad || {}) },
             rocket: { ...(currentPay.rocket || defaultPaymentSettings.rocket), ...(data?.paymentSettings?.rocket || {}) },
           },
+          invoiceConfig: mergeInvoiceConfig(data?.invoiceConfig || local.invoiceConfig),
         } as SiteSettings;
         saveLocalSettings(merged);
         return merged;
@@ -290,6 +343,7 @@ export const settingsService = {
         nagad: { ...(currentPay.nagad || defaultPaymentSettings.nagad), ...(settings.paymentSettings?.nagad || {}) },
         rocket: { ...(currentPay.rocket || defaultPaymentSettings.rocket), ...(settings.paymentSettings?.rocket || {}) },
       },
+      invoiceConfig: mergeInvoiceConfig(settings.invoiceConfig || current.invoiceConfig),
       ...({ _lastUpdated: now } as any),
     };
 
@@ -357,6 +411,7 @@ export const settingsService = {
                   nagad: { ...defaultPaymentSettings.nagad, ...(data?.paymentSettings?.nagad || {}) },
                   rocket: { ...defaultPaymentSettings.rocket, ...(data?.paymentSettings?.rocket || {}) },
                 },
+                invoiceConfig: mergeInvoiceConfig(data?.invoiceConfig),
               } as SiteSettings;
               liveSettings = merged;
               safeSetLocalStorage(LOCAL_SETTINGS_KEY, merged, {

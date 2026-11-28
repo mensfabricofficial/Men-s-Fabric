@@ -655,11 +655,13 @@ export const getOrderWorkflowStatus = (ord: Order): DerivedWorkflowStatus => {
 };
 
 const LOCAL_ORDERS_KEY = 'mf_placed_orders_v2';
+const LOCAL_CUSTOMER_ORDERS_KEY = 'mf_customer_orders_cache_v1';
 const cachedOrdersMap = new Map<string, Order>();
 let liveAllOrders: Order[] | null = null;
 const allOrdersListeners = new Set<(orders: Order[]) => void>();
 let sharedOrdersUnsub: Unsubscribe | null = null;
 const sessionOptimisticOrders = new Map<string, Order>();
+const inFlightCustomerOrders = new Map<string, Promise<Order[]>>();
 
 const getOrderTimeMs = (t: any): number => {
   if (!t) return 0;
@@ -675,6 +677,32 @@ const sortOrdersDesc = (list: Order[]): Order[] =>
 
 const persistOrdersBackup = (list: Order[]) => {
   safeSetLocalStorage(LOCAL_ORDERS_KEY, list.slice(0, 25), {
+    stripInlineData: true,
+    maxChars: 350_000,
+  });
+};
+
+const readCustomerOrdersBackup = (): Order[] => {
+  try {
+    const raw = localStorage.getItem(LOCAL_CUSTOMER_ORDERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      parsed.forEach((o: Order) => {
+        if (o && o.id && !cachedOrdersMap.has(o.id)) {
+          cacheOrderRecord(o);
+        }
+      });
+      return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+};
+
+const persistCustomerOrdersBackup = (list: Order[]) => {
+  safeSetLocalStorage(LOCAL_CUSTOMER_ORDERS_KEY, list.slice(0, 35), {
     stripInlineData: true,
     maxChars: 350_000,
   });
@@ -719,7 +747,11 @@ export const orderService = {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          parsed.forEach(cacheOrderRecord);
+          parsed.forEach((o: Order) => {
+            if (o && o.id && !cachedOrdersMap.has(o.id)) {
+              cacheOrderRecord(o);
+            }
+          });
           return parsed;
         }
       }
@@ -912,7 +944,11 @@ export const orderService = {
             verifiedOrderItems.push({
               productId: cartItem.productId,
               productName: productData.name,
-              productImage: cartItem.productImage || productData.thumbnail || '',
+              productImage:
+                cartItem.productImage ||
+                productData.thumbnail ||
+                (Array.isArray(productData.images) ? productData.images[0] : '') ||
+                '',
               size: cartItem.size || 'Standard',
               color: cartItem.color || 'Standard',
               quantity: cartItem.quantity,
@@ -1194,17 +1230,13 @@ export const orderService = {
           });
         }
 
-        // Permanently mark coupon / free-delivery voucher consumed locally + on Firestore & user profile
+        // Permanently mark coupon / free-delivery voucher consumed locally immediately & sync remotely in background
         const tokensToConsume = Array.from(new Set([freeDeliveryCouponId, couponCode].filter(Boolean) as string[]));
         if (tokensToConsume.length > 0) {
-          await withTimeout(
-            Promise.all(
-              tokensToConsume.map((tok) =>
-                settingsService.markCouponUsed(tok, false, customerId).catch(() => {})
-              )
-            ),
-            1800,
-            'Coupon consume sync'
+          void Promise.all(
+            tokensToConsume.map((tok) =>
+              settingsService.markCouponUsed(tok, false, customerId).catch(() => {})
+            )
           ).catch(() => {});
         }
 
@@ -1256,7 +1288,11 @@ export const orderService = {
           return {
             productId: item.productId,
             productName: item.productName,
-            productImage: item.productImage || '',
+            productImage:
+              item.productImage ||
+              matchedProd?.thumbnail ||
+              (Array.isArray(matchedProd?.images) ? matchedProd.images[0] : '') ||
+              '',
             size: item.size || 'Standard',
             color: item.color || 'Standard',
             quantity: item.quantity,
@@ -1384,13 +1420,6 @@ export const orderService = {
           updatedAt: serverTimestamp(),
         };
 
-        const nowIso = new Date().toISOString();
-        this.saveLocalOrder({
-          ...fallbackOrder,
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        });
-
         try {
           const sanitizedOrder = sanitizeForFirestore(fallbackOrder);
           const writePromise = setDoc(orderDocRef, sanitizedOrder);
@@ -1400,17 +1429,20 @@ export const orderService = {
           console.warn('Remote setDoc queued in persistent storage:', setDocErr);
         }
 
-        // Consume one-time coupon / free delivery reward locally & remotely on user profile
+        const nowIso = new Date().toISOString();
+        this.saveLocalOrder({
+          ...fallbackOrder,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+
+        // Consume one-time coupon / free delivery reward locally immediately & sync remotely in background
         const fallbackTokens = Array.from(new Set([freeDeliveryCouponId, couponCode].filter(Boolean) as string[]));
         if (fallbackTokens.length > 0) {
-          await withTimeout(
-            Promise.all(
-              fallbackTokens.map((tok) =>
-                settingsService.markCouponUsed(tok, false, customerId).catch(() => {})
-              )
-            ),
-            1800,
-            'Fallback coupon consume sync'
+          void Promise.all(
+            fallbackTokens.map((tok) =>
+              settingsService.markCouponUsed(tok, false, customerId).catch(() => {})
+            )
           ).catch(() => {});
         }
 
@@ -1454,104 +1486,185 @@ export const orderService = {
     }
   },
 
-  // Customer order history - strictly isolated so customer only sees their own orders
-  async getCustomerOrders(customerId?: string, email?: string, phone?: string): Promise<Order[]> {
-    try {
-      const orderMap = new Map<string, Order>();
-      const cleanCustomerId = customerId && customerId !== 'guest' ? customerId.trim() : '';
-      const cleanEmail = email ? email.trim().toLowerCase() : '';
-      const cleanPhoneDigits = phone ? phone.replace(/[^0-9]/g, '').slice(-10) : '';
+  // Synchronous instant customer orders lookup (0ms cache hydration for AccountPage)
+  getInstantCustomerOrders(customerId?: string, email?: string, phone?: string): Order[] {
+    const cleanCustomerId = customerId && customerId !== 'guest' ? customerId.trim() : '';
+    const cleanEmail = email ? email.trim().toLowerCase() : '';
+    const cleanPhoneDigits = phone ? phone.replace(/[^0-9]/g, '').slice(-10) : '';
 
-      // If no valid identifiers, return empty immediately
-      if (!cleanCustomerId && !cleanEmail && (!cleanPhoneDigits || cleanPhoneDigits.length < 10)) {
-        return [];
-      }
-
-      // 1. Local orders check (strictly filtered to this customer only)
-      const localOrders = this.getLocalOrders();
-      localOrders.forEach((lo) => {
-        let isOwner = false;
-        if (cleanCustomerId && lo.customerId === cleanCustomerId) {
-          isOwner = true;
-        } else if (cleanEmail && lo.customerEmail && lo.customerEmail.trim().toLowerCase() === cleanEmail) {
-          isOwner = true;
-        } else if (cleanPhoneDigits && cleanPhoneDigits.length >= 10 && lo.customerPhone) {
-          const ordPhone = lo.customerPhone.replace(/[^0-9]/g, '').slice(-10);
-          if (ordPhone === cleanPhoneDigits) {
-            isOwner = true;
-          }
-        }
-        if (isOwner) {
-          orderMap.set(lo.id, lo);
-        }
-      });
-
-      // 2. Query Firestore by customerId (matches security rule)
-      if (cleanCustomerId) {
-        try {
-          const q = query(collection(db, 'orders'), where('customerId', '==', cleanCustomerId));
-          const snap = await getDocs(q);
-          snap.forEach((d) => {
-            const ord = { id: d.id, ...d.data() } as Order;
-            orderMap.set(d.id, ord);
-            cacheOrderRecord(ord);
-          });
-        } catch (idErr) {
-          console.warn('Orders by customerId notice:', idErr);
-        }
-      }
-
-      // 3. Query Firestore by customerEmail (always fetch live updates including guest-to-account orders)
-      if (cleanEmail) {
-        try {
-          const q = query(collection(db, 'orders'), where('customerEmail', '==', cleanEmail));
-          const snap = await getDocs(q);
-          snap.forEach((d) => {
-            const ord = { id: d.id, ...d.data() } as Order;
-            orderMap.set(d.id, ord);
-            cacheOrderRecord(ord);
-          });
-        } catch (mailErr) {
-          console.warn('Orders by email notice:', mailErr);
-        }
-      }
-
-      // 4. Query Firestore by customerPhone (always fetch live updates)
-      if (cleanPhoneDigits && cleanPhoneDigits.length >= 10) {
-        try {
-          const phoneVariants = [
-            cleanPhoneDigits,
-            `0${cleanPhoneDigits}`,
-            `+880${cleanPhoneDigits}`,
-            `880${cleanPhoneDigits}`,
-          ];
-          for (const pv of phoneVariants) {
-            const q = query(collection(db, 'orders'), where('customerPhone', '==', pv), limit(10));
-            const snap = await getDocs(q);
-            snap.forEach((d) => {
-              const ord = { id: d.id, ...d.data() } as Order;
-              orderMap.set(d.id, ord);
-              cacheOrderRecord(ord);
-            });
-          }
-        } catch (phoneErr) {
-          console.warn('Orders by phone notice:', phoneErr);
-        }
-      }
-
-      // In-memory sort newest first
-      const orders = Array.from(orderMap.values());
-      orders.sort((a, b) => {
-        const timeA = a.createdAt?.toMillis ? a.createdAt.toMillis() : (a.createdAt?.seconds ? a.createdAt.seconds * 1000 : (a.createdAt ? new Date(a.createdAt).getTime() : 0));
-        const timeB = b.createdAt?.toMillis ? b.createdAt.toMillis() : (b.createdAt?.seconds ? b.createdAt.seconds * 1000 : (b.createdAt ? new Date(b.createdAt).getTime() : 0));
-        return timeB - timeA;
-      });
-
-      return orders;
-    } catch (e) {
-      console.warn('Customer orders fetch error:', e);
+    if (!cleanCustomerId && !cleanEmail && (!cleanPhoneDigits || cleanPhoneDigits.length < 10)) {
       return [];
     }
+
+    const orderMap = new Map<string, Order>();
+    const candidates: Order[] = [
+      ...readCustomerOrdersBackup(),
+      ...this.getLocalOrders(),
+      ...Array.from(cachedOrdersMap.values()),
+    ];
+
+    candidates.forEach((lo) => {
+      if (!lo || !lo.id) return;
+      let isOwner = false;
+      if (cleanCustomerId && lo.customerId === cleanCustomerId) {
+        isOwner = true;
+      } else if (cleanEmail && lo.customerEmail && lo.customerEmail.trim().toLowerCase() === cleanEmail) {
+        isOwner = true;
+      } else if (cleanPhoneDigits && cleanPhoneDigits.length >= 10 && lo.customerPhone) {
+        const ordPhone = lo.customerPhone.replace(/[^0-9]/g, '').slice(-10);
+        if (ordPhone === cleanPhoneDigits) {
+          isOwner = true;
+        }
+      }
+      if (isOwner) {
+        const existing = orderMap.get(lo.id);
+        if (!existing || (lo.timeline?.length || 0) >= (existing.timeline?.length || 0)) {
+          orderMap.set(lo.id, lo);
+        }
+      }
+    });
+
+    return sortOrdersDesc(Array.from(orderMap.values()));
+  },
+
+  // Customer order history - parallel bounded queries + persistent instant cache
+  async getCustomerOrders(customerId?: string, email?: string, phone?: string): Promise<Order[]> {
+    const cleanCustomerId = customerId && customerId !== 'guest' ? customerId.trim() : '';
+    const cleanEmail = email ? email.trim().toLowerCase() : '';
+    const cleanPhoneDigits = phone ? phone.replace(/[^0-9]/g, '').slice(-10) : '';
+
+    // If no valid identifiers, return empty immediately
+    if (!cleanCustomerId && !cleanEmail && (!cleanPhoneDigits || cleanPhoneDigits.length < 10)) {
+      return [];
+    }
+
+    const cacheKey = `${cleanCustomerId}|${cleanEmail}|${cleanPhoneDigits}`;
+    const existingPromise = inFlightCustomerOrders.get(cacheKey);
+    if (existingPromise) return existingPromise;
+
+    const run = (async (): Promise<Order[]> => {
+      try {
+        const orderMap = new Map<string, Order>();
+        this.getInstantCustomerOrders(cleanCustomerId, cleanEmail, cleanPhoneDigits).forEach((o) => {
+          orderMap.set(o.id, o);
+        });
+
+        const tasks: Array<Promise<void>> = [];
+
+        // 1. Query Firestore by customerId
+        if (cleanCustomerId) {
+          tasks.push(
+            withTimeout(
+              getDocs(query(collection(db, 'orders'), where('customerId', '==', cleanCustomerId), limit(40))),
+              2500,
+              'Customer ID orders timeout'
+            )
+              .then((snap) => {
+                snap.forEach((d) => {
+                  const ord = { id: d.id, ...d.data() } as Order;
+                  orderMap.set(d.id, ord);
+                  cacheOrderRecord(ord);
+                });
+              })
+              .catch((idErr) => {
+                console.warn('Orders by customerId notice:', idErr);
+              })
+          );
+        }
+
+        // 2. Query Firestore by customerEmail
+        if (cleanEmail) {
+          tasks.push(
+            withTimeout(
+              getDocs(query(collection(db, 'orders'), where('customerEmail', '==', cleanEmail), limit(40))),
+              2500,
+              'Customer email orders timeout'
+            )
+              .then((snap) => {
+                snap.forEach((d) => {
+                  const ord = { id: d.id, ...d.data() } as Order;
+                  orderMap.set(d.id, ord);
+                  cacheOrderRecord(ord);
+                });
+              })
+              .catch((mailErr) => {
+                console.warn('Orders by email notice:', mailErr);
+              })
+          );
+        }
+
+        // 3. Query Firestore by customerPhone in a SINGLE `in` query instead of 4 sequential roundtrips
+        if (cleanPhoneDigits && cleanPhoneDigits.length >= 10) {
+          const phoneVariants = Array.from(
+            new Set([
+              cleanPhoneDigits,
+              `0${cleanPhoneDigits}`,
+              `+880${cleanPhoneDigits}`,
+              `880${cleanPhoneDigits}`,
+            ])
+          );
+          tasks.push(
+            withTimeout(
+              getDocs(query(collection(db, 'orders'), where('customerPhone', 'in', phoneVariants), limit(25))),
+              2500,
+              'Customer phone orders timeout'
+            )
+              .then((snap) => {
+                snap.forEach((d) => {
+                  const ord = { id: d.id, ...d.data() } as Order;
+                  orderMap.set(d.id, ord);
+                  cacheOrderRecord(ord);
+                });
+              })
+              .catch((phoneErr) => {
+                console.warn('Orders by phone notice:', phoneErr);
+              })
+          );
+        }
+
+        await Promise.all(tasks);
+
+        const orders = sortOrdersDesc(Array.from(orderMap.values()));
+        if (orders.length > 0) {
+          persistCustomerOrdersBackup(orders);
+        }
+        return orders;
+      } catch (e) {
+        console.warn('Customer orders fetch error:', e);
+        return this.getInstantCustomerOrders(cleanCustomerId, cleanEmail, cleanPhoneDigits);
+      } finally {
+        inFlightCustomerOrders.delete(cacheKey);
+      }
+    })();
+
+    inFlightCustomerOrders.set(cacheKey, run);
+    return run;
+  },
+
+  // Synchronous instant accessor for OrderConfirmationPage (avoids layout jump)
+  getInstantOrderById(id: string): Order | null {
+    if (!id) return null;
+    const cleanId = id.trim();
+    const cleanNum = cleanId.replace(/^[#]/, '').replace(/^MF-/, '').trim();
+    const memHit =
+      sessionOptimisticOrders.get(cleanId) ||
+      cachedOrdersMap.get(cleanId) ||
+      cachedOrdersMap.get(cleanNum) ||
+      cachedOrdersMap.get(`#${cleanNum}`) ||
+      cachedOrdersMap.get(`MF-${cleanNum}`);
+    if (memHit) return memHit;
+
+    const candidates = [
+      ...this.getLocalOrders(),
+      ...readCustomerOrdersBackup(),
+    ];
+    return (
+      candidates.find((o) => {
+        const oNum = (o.orderNumber || '').replace(/^[#]/, '').replace(/^MF-/, '').trim();
+        return o.id === cleanId || oNum === cleanNum || o.orderNumber === cleanId;
+      }) ||
+      null
+    );
   },
 
   // Get order by ID or Order Number (Live Firestore-first with local fallback & timeout safety)
@@ -1560,16 +1673,7 @@ export const orderService = {
     const cleanId = id.trim();
     const cleanNum = cleanId.replace(/^[#]/, '').replace(/^MF-/, '').trim();
 
-    const localOrders = this.getLocalOrders();
-    const localMatch =
-      localOrders.find((o) => {
-        const oNum = (o.orderNumber || '').replace(/^[#]/, '').replace(/^MF-/, '').trim();
-        return o.id === cleanId || oNum === cleanNum || o.orderNumber === cleanId;
-      }) ||
-      cachedOrdersMap.get(cleanId) ||
-      cachedOrdersMap.get(cleanNum) ||
-      cachedOrdersMap.get(`#${cleanNum}`) ||
-      cachedOrdersMap.get(`MF-${cleanNum}`);
+    const localMatch = this.getInstantOrderById(cleanId);
 
     const pickFresher = (remoteOrd: Order): Order => {
       if (localMatch && (localMatch.timeline?.length || 0) > (remoteOrd.timeline?.length || 0)) {
@@ -4831,6 +4935,16 @@ export const orderService = {
       nextDueAmount = 0;
     }
 
+    const resolvedRefundAmount =
+      markPaymentStatus === 'refunded'
+        ? Math.max(0, Number(refundAmount ?? nextPaidAmount) || 0)
+        : 0;
+
+    if (markPaymentStatus === 'refunded') {
+      nextPaidAmount = Math.max(0, nextPaidAmount - resolvedRefundAmount);
+      nextDueAmount = 0;
+    }
+
     const targetPaymentStatus: PaymentStatus =
       markPaymentStatus ||
       (verifiedPaymentAmount !== undefined && nextDueAmount <= 0
@@ -4975,8 +5089,26 @@ export const orderService = {
       actionSummary = `Order marked as Returned by ${safeActor}${shouldRestoreNow ? ' (Stock Restored)' : ''}`;
       customerTimelineNote = 'Order has been marked as returned.';
     } else if (resolvedNextStage === 'cancelled') {
-      actionSummary = `Order cancelled by ${safeActor}${cancelReason ? `: ${cancelReason}` : ''}${shouldRestoreNow ? ' (Stock Restored)' : ''}`;
-      customerTimelineNote = 'Order has been cancelled.';
+      actionSummary =
+        markPaymentStatus === 'refunded'
+          ? `Payment refunded${
+              resolvedRefundAmount > 0
+                ? ` (৳${resolvedRefundAmount.toLocaleString('en-BD')})`
+                : ' (৳0 · Not received)'
+            } & Order cancelled by ${safeActor}${cancelReason ? `: ${cancelReason}` : ''}${
+              shouldRestoreNow ? ' (Stock Restored)' : ''
+            }`
+          : `Order cancelled by ${safeActor}${cancelReason ? `: ${cancelReason}` : ''}${
+              shouldRestoreNow ? ' (Stock Restored)' : ''
+            }`;
+      customerTimelineNote =
+        markPaymentStatus === 'refunded'
+          ? resolvedRefundAmount > 0
+            ? `Payment of ৳${resolvedRefundAmount.toLocaleString('en-BD')} refunded and order cancelled.${
+                cancelReason ? ` Reason: ${cancelReason}` : ''
+              }`
+            : `Order cancelled (${cancelReason || 'Payment not received'}).`
+          : 'Order has been cancelled.';
     }
 
     const nextHistory = [
@@ -5089,7 +5221,11 @@ export const orderService = {
         ? {
             refundedBy: safeActor,
             refundedAt: timestamp,
-            refundAmount: refundAmount ?? nextPaidAmount,
+            refundAmount: resolvedRefundAmount,
+            paymentVerification: {
+              ...(existingPipeline.paymentVerification || {}),
+              statusLabel: 'Refunded',
+            },
           }
         : {}),
       ...(resolvedNextStage === 'cancelled'

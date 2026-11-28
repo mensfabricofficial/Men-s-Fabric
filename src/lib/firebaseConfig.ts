@@ -1,23 +1,23 @@
-// Dedicated Firebase Configuration for MEN'S FABRIC
+// Dedicated Firebase Configuration for Selvee
 // You can edit or paste your Firebase API credentials directly here,
 // or supply them via environment variables in your deployment / cPanel.
 
 export const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyCsuGokTD67wudbmw22xdWakMo8NPahwQs",
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "men-s-fabric-71eb8.firebaseapp.com",
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "men-s-fabric-71eb8",
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "men-s-fabric-71eb8.firebasestorage.app",
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "872374157456",
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:872374157456:web:448915040f40a4cee71815",
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || "G-PWD3GPX28E"
+  apiKey: "AIzaSyBtkLZAehLAUhlTE3WaFXwDeVJh0G0cP7s",
+  authDomain: "selvee-life-style.firebaseapp.com",
+  projectId: "selvee-life-style",
+  storageBucket: "selvee-life-style.firebasestorage.app",
+  messagingSenderId: "303525294921",
+  appId: "1:303525294921:web:b0ef221fb80215578c2098",
+  measurementId: "G-2GTHQR6LRP"
 };
 
 // Configured Administrator Information - Primary Store Owner
 export const ADMIN_CONFIG = {
-  PRIMARY_ADMIN_UID: "HvhASQq3i8M7cFdrHRTC7f6hbuH3",
-  ADMIN_EMAIL: "admin@mensfabric.com",
-  SECONDARY_ADMIN_EMAILS: ["mensfabricofficial@gmail.com", "me@admin.com"],
-  SECONDARY_ADMIN_UIDS: ["lw3mX9AivNduzBGundo3rB2jZcp2", "HvhASQq3i8M7cFdrHRTC7f6hbuH3"],
+  PRIMARY_ADMIN_UID: "a9Sun0ivNiNsXC0sxOxZq2PB1MD2",
+  ADMIN_EMAIL: "selveelifestyle@gmail.com",
+  SECONDARY_ADMIN_EMAILS: ["selveelifestyle@gmail.com"],
+  SECONDARY_ADMIN_UIDS: ["a9Sun0ivNiNsXC0sxOxZq2PB1MD2"],
   STORE_NAME: "Selvee",
   CURRENCY: "৳",
   TIMEZONE: "Asia/Dhaka",

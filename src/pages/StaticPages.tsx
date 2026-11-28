@@ -103,7 +103,7 @@ export const StaticPage: React.FC<StaticPageProps> = ({ type, onNavigate }) => {
               </div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-900">Email Inquiries</h3>
               <p className="text-xs text-neutral-600">Official correspondence & corporate inquiries.</p>
-              <p className="text-xs font-semibold text-neutral-900">mensfabricofficial@gmail.com</p>
+              <p className="text-xs font-semibold text-neutral-900">selveelifestyle@gmail.com</p>
             </div>
 
             <div className="p-6 bg-neutral-50 border border-neutral-200 rounded-xl space-y-3">

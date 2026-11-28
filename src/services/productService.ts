@@ -17,8 +17,7 @@ import {
   onSnapshot,
   Unsubscribe,
 } from 'firebase/firestore';
-import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { db, storage } from '../lib/firebase';
+import { db } from '../lib/firebase';
 import { Product, Category, StockMovementEntry, StockMovementType } from '../types';
 import { sanitizeForFirestore } from '../lib/firestoreSanitizer';
 import { safeSetLocalStorage } from '../utils/safeStorage';
@@ -1565,92 +1564,16 @@ export const productService = {
     });
   },
 
-  // Resilient High-Quality Upload: uploads full multi-MB original via resumable cloud upload (progress-aware timeout), falls back to crisp HD WebP
+  // Direct HD WebP encoding (no Firebase Storage bucket required; instant Firestore persistence)
   async uploadImage(file: File, folder = 'products'): Promise<string> {
-    const ext = file.name.split('.').pop() || 'jpg';
-    const filename = `${folder}/${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${ext}`;
-    const storageRef = ref(storage, filename);
-
-    try {
-      const cloudUrl = await new Promise<string>((resolve, reject) => {
-        const uploadTask = uploadBytesResumable(storageRef, file, {
-          contentType: file.type || 'image/jpeg',
-        });
-
-        let lastBytes = 0;
-        let settled = false;
-
-        // Abort early only if stalled with 0 progress for 7s, or inactive for 20s mid-upload (allows large multi-MB files to complete cleanly!)
-        let stallTimer = window.setTimeout(() => {
-          if (!settled) {
-            settled = true;
-            try { uploadTask.cancel(); } catch { /* ignore */ }
-            reject(new Error('Storage upload stalled'));
-          }
-        }, 7000);
-
-        const maxTotalTimer = window.setTimeout(() => {
-          if (!settled) {
-            settled = true;
-            try { uploadTask.cancel(); } catch { /* ignore */ }
-            reject(new Error('Storage upload timeout'));
-          }
-        }, 120000);
-
-        const clearTimers = () => {
-          window.clearTimeout(stallTimer);
-          window.clearTimeout(maxTotalTimer);
-        };
-
-        uploadTask.on(
-          'state_changed',
-          (snapshot) => {
-            if (snapshot.bytesTransferred > lastBytes) {
-              lastBytes = snapshot.bytesTransferred;
-              window.clearTimeout(stallTimer);
-              stallTimer = window.setTimeout(() => {
-                if (!settled) {
-                  settled = true;
-                  try { uploadTask.cancel(); } catch { /* ignore */ }
-                  reject(new Error('Storage upload stalled'));
-                }
-              }, 20000);
-            }
-          },
-          (err) => {
-            if (!settled) {
-              settled = true;
-              clearTimers();
-              reject(err);
-            }
-          },
-          async () => {
-            if (!settled) {
-              settled = true;
-              clearTimers();
-              try {
-                const url = await getDownloadURL(uploadTask.snapshot.ref);
-                resolve(url);
-              } catch (urlErr) {
-                reject(urlErr);
-              }
-            }
-          }
-        );
-      });
-
-      return cloudUrl;
-    } catch (cloudErr) {
-      console.warn('Firebase Storage unavailable, encoding HD WebP:', cloudErr);
-      const isBanner = folder === 'banners';
-      const isCategory = folder === 'categories';
-      return await this.compressImage(
-        file,
-        isBanner ? 3840 : isCategory ? 2400 : 2560,
-        0.94,
-        isBanner ? 760000 : isCategory ? 650000 : 340000
-      );
-    }
+    const isBanner = folder === 'banners';
+    const isCategory = folder === 'categories';
+    return await this.compressImage(
+      file,
+      isBanner ? 3840 : isCategory ? 2400 : 2560,
+      0.94,
+      isBanner ? 760000 : isCategory ? 650000 : 340000
+    );
   },
 };
 

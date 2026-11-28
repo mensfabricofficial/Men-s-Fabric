@@ -19,7 +19,8 @@ import {
   Banknote,
   ArrowRight,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Loader2
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -112,6 +113,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ onNavigate }) => {
   const [copiedNumber, setCopiedNumber] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [orderCompleted, setOrderCompleted] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [gatewayDropdownOpen, setGatewayDropdownOpen] = useState(false);
   const gatewayDropdownRef = useRef<HTMLDivElement>(null);
@@ -196,6 +198,18 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ onNavigate }) => {
       document.removeEventListener('keydown', handleKey);
     };
   }, [gatewayDropdownOpen, zoneDropdownOpen]);
+
+  // Prevent empty-cart screen flash while transitioning to /order-confirmation
+  if (orderCompleted) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-24 text-center flex flex-col items-center justify-center gap-3">
+        <Loader2 className="w-7 h-7 animate-spin text-neutral-900" />
+        <p className="text-xs font-semibold uppercase tracking-widest text-neutral-500">
+          Preparing your order confirmation...
+        </p>
+      </div>
+    );
+  }
 
   // If cart is empty
   if (items.length === 0) {
@@ -441,13 +455,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ onNavigate }) => {
         throw new Error(result.error || 'Failed to place order.');
       }
 
-      // Clear cart and navigate to confirmation
-      clearCart();
+      // Navigate cleanly BEFORE clearing cart so CheckoutPage never flashes "Cart is Empty"
+      setOrderCompleted(true);
       onNavigate(`/order-confirmation?id=${encodeURIComponent(result.orderId || '')}&number=${encodeURIComponent(result.orderNumber || '')}`);
+      clearCart();
     } catch (err: any) {
       console.error(err);
       setErrorMessage(err.message || 'Failed to place order. Please review your details and try again.');
-    } finally {
       setIsSubmitting(false);
     }
   };
@@ -492,15 +506,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ onNavigate }) => {
         {/* Left Column: Form Fields (Floating directly on clean page background) */}
         <div className="lg:col-span-7 space-y-8">
           <div className="space-y-8">
-            
-            {/* Error Message */}
-            {errorMessage && (
-              <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{errorMessage}</span>
-              </div>
-            )}
-
             {/* SECTION 1: Customer Contact */}
             <div className="space-y-4">
               <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-900 flex items-center gap-2">
@@ -1270,9 +1275,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ onNavigate }) => {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full py-4 bg-black text-white text-xs font-bold uppercase tracking-widest rounded-xl hover:bg-neutral-800 transition-colors flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 cursor-pointer"
+              className="w-full py-4 bg-black text-white text-xs font-bold uppercase tracking-widest rounded-xl hover:bg-neutral-800 transition-colors flex items-center justify-center gap-2 shadow-lg disabled:opacity-75 cursor-pointer"
             >
-              <Lock className="w-4 h-4" />
+              {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
               <span>{isSubmitting ? 'Confirming Order...' : 'Confirm & Place Order'}</span>
             </button>
 

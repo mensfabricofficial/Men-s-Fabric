@@ -54,6 +54,7 @@ export const ALL_ADMIN_TABS: AdminTabId[] = [
   'notifications',
   'admins',
   'audit',
+  'invoice_builder',
   'settings',
 ];
 
@@ -87,6 +88,7 @@ export const MENU_PERMISSION_OPTIONS: { id: AdminTabId; label: string }[] = [
   { id: 'notifications', label: 'নোটিফিকেশন (Notifications)' },
   { id: 'admins', label: 'স্টাফ ম্যানেজমেন্ট (Staff & Roles)' },
   { id: 'audit', label: 'অডিট লগ (Audit Logs)' },
+  { id: 'invoice_builder', label: 'ডেমো ইনভয়েস (Demo Invoice)' },
   { id: 'settings', label: 'স্টোর সেটিংস (Store Settings)' },
 ];
 

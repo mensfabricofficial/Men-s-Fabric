@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Order, SiteSettings } from '../../types';
+import { InvoiceConfig, Order, SiteSettings } from '../../types';
 import { BrandLogo } from './BrandLogo';
-import { settingsService, defaultSettings } from '../../services/settingsService';
+import { Code128Barcode } from './Code128Barcode';
+import {
+  settingsService,
+  defaultSettings,
+  mergeInvoiceConfig,
+} from '../../services/settingsService';
 import { formatDatePart, formatTimePart } from '../../lib/dateFormat';
 import {
   getOrderPaidAndDue,
@@ -13,6 +18,7 @@ import {
 interface InvoiceSheetProps {
   order: Order;
   variant?: 'customer' | 'final_sale';
+  configOverride?: Partial<InvoiceConfig>;
 }
 
 export const getFormattedInvoiceNumber = (orderNumber?: string, fallbackId?: string): string => {
@@ -22,12 +28,19 @@ export const getFormattedInvoiceNumber = (orderNumber?: string, fallbackId?: str
   return `INV-${clean}`;
 };
 
-export const InvoiceSheet: React.FC<InvoiceSheetProps> = ({ order, variant = 'customer' }) => {
+export const InvoiceSheet: React.FC<InvoiceSheetProps> = ({
+  order,
+  variant = 'customer',
+  configOverride,
+}) => {
   const [settings, setSettings] = useState<SiteSettings>(() => settingsService.getInstantSettings() || defaultSettings);
 
   useEffect(() => {
     return settingsService.subscribeToSettings(setSettings);
   }, []);
+
+  const cfg: InvoiceConfig = mergeInvoiceConfig(configOverride || settings.invoiceConfig);
+
   const cleanOrderNum = (order.orderNumber || order.id || '').replace(/^#/, '').trim();
   const displayOrderNumber = cleanOrderNum ? `#${cleanOrderNum}` : '#N/A';
   const invoiceNumber = getFormattedInvoiceNumber(order.orderNumber, order.id);
@@ -54,19 +67,11 @@ export const InvoiceSheet: React.FC<InvoiceSheetProps> = ({ order, variant = 'cu
     0,
     (Number(order.total) || 0) - (expectedNetProducts + deliveryAmt)
   );
-  const customerCodCharge =
-    computedCustomerCodCharge > 0
-      ? computedCustomerCodCharge
-      : 0;
+  const customerCodCharge = computedCustomerCodCharge > 0 ? computedCustomerCodCharge : 0;
   const finalSaleTotal =
     rec?.resolved || typeof order.netSaleAmount === 'number'
       ? getOrderRecognizedSale(order)
       : Math.max(0, expectedNetProducts - freeDelivFee - courierCodCharge);
-
-  const showCustomerId =
-    Boolean(order.customerId) &&
-    order.customerId !== 'guest' &&
-    order.customerId !== 'walk-in-pos';
 
   const totalUnits = (order.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0);
 
@@ -84,423 +89,545 @@ export const InvoiceSheet: React.FC<InvoiceSheetProps> = ({ order, variant = 'cu
       ? 'Advance Paid'
       : 'Pending';
 
+  const invoiceBadgeLabel = isFinalSale
+    ? rec?.resolved
+      ? 'Settled'
+      : 'Settlement'
+    : order.paymentStatus === 'paid' || dueOnDelivery === 0
+    ? 'Paid'
+    : isCod
+    ? 'COD'
+    : 'Pending';
+
   const orderStatusLabel = (order.orderStatus || 'pending').replace(/-/g, ' ');
   const storeAddress = settings.address || 'Dhaka, Bangladesh';
   const storePhone = settings.phone || '+880 1700-000000';
-  const storeEmail = settings.email || 'mensfabricofficial@gmail.com';
+  const storeEmail = settings.email || 'selveelifestyle@gmail.com';
+
+  const shippingRegion = [
+    order.shippingAddress?.thana || order.shippingAddress?.upazila,
+    order.shippingAddress?.district,
+    order.shippingAddress?.division,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const metaCustomFields = (cfg.customFields || []).filter((f) => f.placement === 'meta' && (f.label || f.value));
+  const paymentCustomFields = (cfg.customFields || []).filter((f) => f.placement === 'payment' && (f.label || f.value));
+  const footerCustomFields = (cfg.customFields || []).filter((f) => f.placement === 'footer' && (f.label || f.value));
+
+  const hasAnyMeta =
+    cfg.showOrderRef ||
+    cfg.showIssueDate ||
+    cfg.showOrderStatus ||
+    cfg.showDeliveryZone ||
+    metaCustomFields.length > 0;
 
   return (
-    <div className="bg-white text-neutral-900 text-[11px] sm:text-xs leading-relaxed space-y-5 w-full min-w-0">
-      {/* 1. Minimal Editorial Header */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-neutral-900 pb-4">
-        <div className="space-y-1 min-w-0">
-          <BrandLogo variant="dark" imgClassName="h-7 sm:h-8 w-auto" />
-          <p className="text-[11px] text-neutral-500 pt-1">{storeAddress}</p>
-          <p className="text-[10px] text-neutral-500 break-words">
-            {storePhone} <span className="mx-1 text-neutral-300">•</span>{' '}
-            <span className="break-all">{storeEmail}</span>
-          </p>
-        </div>
-
-        <div className="sm:text-right space-y-0.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-neutral-200">
-          <div className="flex sm:justify-end items-center gap-2">
-            <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-neutral-500">
-              {isFinalSale ? 'Final Sale Invoice' : 'Customer Invoice'}
-            </span>
-            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 border border-neutral-300 rounded text-neutral-800">
-              {isFinalSale
-                ? rec?.resolved
-                  ? 'Completed'
-                  : 'COD Settlement'
-                : order.paymentStatus === 'paid' || dueOnDelivery === 0
-                ? 'Paid'
-                : isCod
-                ? 'COD'
-                : 'Pending'}
-            </span>
+    <div
+      className="invoice-a4-sheet bg-white text-neutral-900 w-full min-w-0 flex flex-col justify-between text-[12px] sm:text-[13px] leading-relaxed sm:min-h-[268mm] print:min-h-[268mm]"
+      style={{
+        fontFamily: "'Frank Ruhl Libre', 'Hind Siliguri', Georgia, serif",
+        fontVariantNumeric: 'tabular-nums lining-nums',
+      }}
+    >
+      {/* UPPER & MIDDLE CONTENT */}
+      <div className="flex-1 flex flex-col">
+        {/* 1. Minimal Editorial Header + Barcode */}
+        <header className="flex flex-col sm:flex-row sm:items-start justify-between gap-5 pb-6 border-b border-neutral-900">
+          <div className="space-y-1.5 min-w-0">
+            {cfg.showLogo && <BrandLogo variant="dark" imgClassName="h-8 sm:h-9 w-auto" />}
+            {(cfg.showStoreAddress || cfg.showStorePhone || cfg.showStoreEmail) && (
+              <div className="pt-1 space-y-0.5 text-[11px] sm:text-xs text-neutral-600">
+                {cfg.showStoreAddress && <p>{storeAddress}</p>}
+                {(cfg.showStorePhone || cfg.showStoreEmail) && (
+                  <p className="break-words">
+                    {cfg.showStorePhone && <span>{storePhone}</span>}
+                    {cfg.showStorePhone && cfg.showStoreEmail && (
+                      <span className="mx-1.5 text-neutral-300">|</span>
+                    )}
+                    {cfg.showStoreEmail && <span className="break-all">{storeEmail}</span>}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
-          <p className="text-lg sm:text-xl font-extrabold font-mono tracking-tight text-neutral-900 tabular-nums">
-            {invoiceNumber}
-          </p>
-          <p className="text-[10px] text-neutral-500 tabular-nums">
-            Currency: BDT (৳)
-          </p>
-        </div>
-      </div>
 
-      {/* 2. Minimal Order & Time Metadata Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-3 gap-x-4 border-b border-neutral-200 pb-4">
-        <div className="min-w-0">
-          <span className="block text-[9px] font-bold uppercase tracking-widest text-neutral-400">
-            Order No
-          </span>
-          <span className="font-mono font-bold text-neutral-900 text-xs tabular-nums break-all">
-            {displayOrderNumber}
-          </span>
-        </div>
-        <div className="min-w-0">
-          <span className="block text-[9px] font-bold uppercase tracking-widest text-neutral-400">
-            Date &amp; Time
-          </span>
-          <span className="font-semibold text-neutral-900 text-[11px] sm:text-xs tabular-nums block">
-            {formattedDate}
-          </span>
-          <span className="text-[10px] text-neutral-500 tabular-nums block">
-            {formattedTime}
-          </span>
-        </div>
-        <div className="min-w-0">
-          <span className="block text-[9px] font-bold uppercase tracking-widest text-neutral-400">
-            Order Status
-          </span>
-          <span className="font-semibold text-neutral-900 text-[11px] sm:text-xs capitalize">
-            {orderStatusLabel}
-          </span>
-        </div>
-        <div className="min-w-0">
-          <span className="block text-[9px] font-bold uppercase tracking-widest text-neutral-400">
-            Delivery Zone
-          </span>
-          <span className="font-semibold text-neutral-900 text-[11px] sm:text-xs block truncate">
-            {order.deliveryZone || order.shippingAddress?.district || 'Standard Courier'}
-          </span>
-        </div>
-      </div>
-
-      {/* 3. Clean 2-Column Client & Payment Block */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-8 border-b border-neutral-200 pb-4">
-        {/* Left: Billed & Shipped To */}
-        <div className="space-y-1 min-w-0">
-          <span className="text-[9px] font-bold uppercase tracking-widest text-neutral-400 block mb-1.5">
-            Billed &amp; Shipped To
-          </span>
-          <p className="font-bold text-neutral-900 text-xs sm:text-sm break-words">
-            {order.customerName || 'Valued Customer'}
-          </p>
-          {showCustomerId && (
-            <p className="font-mono text-[10px] text-neutral-500">
-              Customer ID: <b className="text-neutral-800">{order.customerId}</b>
-            </p>
-          )}
-          <p className="font-mono text-neutral-800 font-semibold text-xs tabular-nums">
-            {order.customerPhone}
-          </p>
-          {order.customerEmail && (
-            <p className="text-neutral-500 text-[11px] break-all">{order.customerEmail}</p>
-          )}
-          <p className="text-neutral-700 text-[11px] leading-relaxed pt-0.5 break-words">
-            {order.shippingAddress?.address}
-            {(order.shippingAddress?.thana ||
-              order.shippingAddress?.upazila ||
-              order.shippingAddress?.district ||
-              order.shippingAddress?.division ||
-              order.shippingAddress?.postCode) &&
-              `, ${[
-                order.shippingAddress?.thana || order.shippingAddress?.upazila,
-                order.shippingAddress?.district,
-                order.shippingAddress?.division,
-              ]
-                .filter(Boolean)
-                .join(', ')}${order.shippingAddress?.postCode ? ` - ${order.shippingAddress.postCode}` : ''}`}
-          </p>
-          {order.shippingAddress?.notes && (
-            <p className="text-[10px] text-neutral-500 italic pt-0.5 break-words">
-              Note: &ldquo;{order.shippingAddress.notes}&rdquo;
-            </p>
-          )}
-        </div>
-
-        {/* Right: Payment & Settlement Details */}
-        <div className="space-y-1.5 min-w-0 sm:border-l sm:border-neutral-200 sm:pl-6">
-          <span className="text-[9px] font-bold uppercase tracking-widest text-neutral-400 block mb-1.5">
-            Payment &amp; Settlement
-          </span>
-          <div className="flex justify-between gap-3">
-            <span className="text-neutral-500">Method</span>
-            <span className="font-semibold text-neutral-900 text-right">
-              {isCod
-                ? 'Cash on Delivery (COD)'
-                : `${(order.paymentMethod || 'Online').toUpperCase()} Prepaid`}
-            </span>
-          </div>
-          <div className="flex justify-between gap-3">
-            <span className="text-neutral-500">Payment Status</span>
-            <span className="font-semibold text-neutral-900 uppercase text-right">
-              {paymentStatusLabel}
-            </span>
-          </div>
-          {order.paymentDetails?.senderNumber && (
-            <div className="flex justify-between gap-3">
-              <span className="text-neutral-500 shrink-0">Sender No</span>
-              <span className="font-mono text-neutral-800 tabular-nums break-all text-right">
-                {order.paymentDetails.senderNumber}
+          <div className="sm:text-right flex flex-col sm:items-end gap-2 pt-3 sm:pt-0 border-t sm:border-t-0 border-neutral-200 shrink-0">
+            <div className="flex items-center gap-2.5">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.26em] text-neutral-500">
+                {isFinalSale ? 'Final Sale Invoice' : cfg.invoiceTitle || 'Invoice'}
               </span>
-            </div>
-          )}
-          {order.paymentDetails?.transactionId && (
-            <div className="flex justify-between gap-3">
-              <span className="text-neutral-500 shrink-0">TrxID</span>
-              <span className="font-mono font-bold text-neutral-900 break-all text-right">
-                {order.paymentDetails.transactionId}
-              </span>
-            </div>
-          )}
-          {isFinalSale ? (
-            <>
-              {typeof rec?.collectedCash === 'number' && (
-                <div className="flex justify-between gap-3">
-                  <span className="text-neutral-500">Collected Cash</span>
-                  <span className="font-mono font-semibold text-neutral-900 tabular-nums">
-                    ৳{rec.collectedCash.toLocaleString('en-BD')}
-                  </span>
-                </div>
+              {cfg.showStatusBadge && (
+                <span className="text-[9px] font-semibold uppercase tracking-[0.18em] px-2 py-0.5 border border-neutral-800 text-neutral-900">
+                  {invoiceBadgeLabel}
+                </span>
               )}
-              {freeDelivFee > 0 && (
-                <div className="flex justify-between gap-3 text-red-700 font-medium">
-                  <span>Free Delivery Fee (Seller)</span>
-                  <span className="font-mono tabular-nums">
-                    -৳{freeDelivFee.toLocaleString('en-BD')}
-                  </span>
-                </div>
-              )}
-              <div className="flex justify-between gap-3 text-red-700 font-medium">
-                <span>COD Charge</span>
-                <span className="font-mono tabular-nums">
-                  {courierCodCharge > 0 ? `-৳${courierCodCharge.toLocaleString('en-BD')}` : '৳0'}
+            </div>
+
+            <p className="text-2xl sm:text-[26px] font-bold tracking-tight text-neutral-900 leading-none">
+              {invoiceNumber}
+            </p>
+
+            {cfg.showBarcode && (
+              <div className="w-44 sm:w-48 pt-0.5">
+                <Code128Barcode value={invoiceNumber} height={32} showText={false} className="w-full" />
+              </div>
+            )}
+          </div>
+        </header>
+
+        {/* 2. Metadata Band */}
+        {hasAnyMeta && (
+          <section className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-start sm:justify-between gap-y-3 gap-x-6 py-4 border-b border-neutral-200">
+            {cfg.showOrderRef && (
+              <div className="min-w-0">
+                <span className="block text-[9px] font-semibold uppercase tracking-[0.2em] text-neutral-400">
+                  Order Ref
+                </span>
+                <span className="font-semibold text-neutral-900 text-xs sm:text-[13px] break-all">
+                  {displayOrderNumber}
                 </span>
               </div>
-              <div className="flex justify-between gap-3 pt-1 border-t border-dashed border-neutral-200 font-bold text-emerald-700">
-                <span>Final Sale Amount</span>
-                <span className="font-mono tabular-nums">
-                  ৳{finalSaleTotal.toLocaleString('en-BD')}
+            )}
+
+            {cfg.showIssueDate && (
+              <div className="min-w-0">
+                <span className="block text-[9px] font-semibold uppercase tracking-[0.2em] text-neutral-400">
+                  Issue Date
+                </span>
+                <span className="font-semibold text-neutral-900 text-xs sm:text-[13px] block">
+                  {formattedDate}
+                </span>
+                {cfg.showIssueTime && (
+                  <span className="text-[11px] text-neutral-500 block leading-tight">
+                    {formattedTime}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {cfg.showOrderStatus && (
+              <div className="min-w-0">
+                <span className="block text-[9px] font-semibold uppercase tracking-[0.2em] text-neutral-400">
+                  Order Status
+                </span>
+                <span className="font-semibold text-neutral-900 text-xs sm:text-[13px] capitalize">
+                  {orderStatusLabel}
                 </span>
               </div>
-            </>
-          ) : (
-            <>
-              {resolvedPaidAmount > 0 && (
-                <div className="flex justify-between gap-3 text-emerald-700 font-semibold">
+            )}
+
+            {cfg.showDeliveryZone && (
+              <div className="min-w-0">
+                <span className="block text-[9px] font-semibold uppercase tracking-[0.2em] text-neutral-400">
+                  Destination
+                </span>
+                <span className="font-semibold text-neutral-900 text-xs sm:text-[13px] block truncate">
+                  {order.deliveryZone || order.shippingAddress?.district || 'Standard Courier'}
+                </span>
+              </div>
+            )}
+
+            {metaCustomFields.map((field) => (
+              <div key={field.id} className="min-w-0">
+                <span className="block text-[9px] font-semibold uppercase tracking-[0.2em] text-neutral-400">
+                  {field.label || 'Info'}
+                </span>
+                <span className="font-semibold text-neutral-900 text-xs sm:text-[13px] block break-words">
+                  {field.value}
+                </span>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* 3. Recipient & Clean Billing Summary */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-10 py-6 border-b border-neutral-200">
+          <div className="space-y-1 min-w-0">
+            <span className="text-[9px] font-semibold uppercase tracking-[0.22em] text-neutral-400 block mb-1.5">
+              Billed &amp; Shipped To
+            </span>
+            <p className="font-bold text-neutral-900 text-base leading-snug break-words">
+              {order.customerName || 'Valued Customer'}
+            </p>
+            {cfg.showCustomerPhone && (
+              <p className="text-neutral-800 font-medium text-xs sm:text-[13px]">
+                {order.customerPhone}
+              </p>
+            )}
+            {cfg.showCustomerEmail && order.customerEmail && (
+              <p className="text-neutral-500 text-xs break-all">{order.customerEmail}</p>
+            )}
+            {cfg.showShippingAddress && (
+              <p className="text-neutral-700 text-xs sm:text-[13px] leading-relaxed pt-1 break-words">
+                {order.shippingAddress?.address}
+                {shippingRegion
+                  ? `, ${shippingRegion}${order.shippingAddress?.postCode ? ` - ${order.shippingAddress.postCode}` : ''}`
+                  : ''}
+              </p>
+            )}
+            {cfg.showCustomerNote && order.shippingAddress?.notes && (
+              <p className="text-[11px] text-neutral-500 italic pt-1 break-words">
+                Note: &ldquo;{order.shippingAddress.notes}&rdquo;
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-2 min-w-0 sm:border-l sm:border-neutral-200 sm:pl-8">
+            <span className="text-[9px] font-semibold uppercase tracking-[0.22em] text-neutral-400 block mb-1.5">
+              Payment Summary
+            </span>
+
+            {cfg.showPaymentMethod && (
+              <div className="flex justify-between gap-4 text-xs sm:text-[13px]">
+                <span className="text-neutral-500">Payment Method</span>
+                <span className="font-semibold text-neutral-900 text-right">
+                  {isCod ? 'Cash on Delivery (COD)' : 'Online Prepaid'}
+                </span>
+              </div>
+            )}
+
+            {cfg.showPaymentStatus && (
+              <div className="flex justify-between gap-4 text-xs sm:text-[13px]">
+                <span className="text-neutral-500">Payment Status</span>
+                <span className="font-semibold text-neutral-900 text-right">
+                  {paymentStatusLabel}
+                </span>
+              </div>
+            )}
+
+            {cfg.showCurrency && (
+              <div className="flex justify-between gap-4 text-xs sm:text-[13px]">
+                <span className="text-neutral-500">Currency</span>
+                <span className="font-medium text-neutral-800 text-right">BDT (৳)</span>
+              </div>
+            )}
+
+            {cfg.showSenderNumber && order.paymentDetails?.senderNumber && (
+              <div className="flex justify-between gap-4 text-xs sm:text-[13px]">
+                <span className="text-neutral-500 shrink-0">Sender Number</span>
+                <span className="font-medium text-neutral-800 text-right break-all">
+                  {order.paymentDetails.senderNumber}
+                </span>
+              </div>
+            )}
+
+            {cfg.showTransactionId && order.paymentDetails?.transactionId && (
+              <div className="flex justify-between gap-4 text-xs sm:text-[13px]">
+                <span className="text-neutral-500 shrink-0">Transaction ID</span>
+                <span className="font-semibold text-neutral-900 text-right break-all">
+                  {order.paymentDetails.transactionId}
+                </span>
+              </div>
+            )}
+
+            {paymentCustomFields.map((field) => (
+              <div key={field.id} className="flex justify-between gap-4 text-xs sm:text-[13px]">
+                <span className="text-neutral-500 shrink-0">{field.label || 'Note'}</span>
+                <span className="font-medium text-neutral-900 text-right break-words">
+                  {field.value}
+                </span>
+              </div>
+            ))}
+
+            {isFinalSale ? (
+              <>
+                {typeof rec?.collectedCash === 'number' && (
+                  <div className="flex justify-between gap-4 text-xs sm:text-[13px]">
+                    <span className="text-neutral-500">Collected Cash</span>
+                    <span className="font-semibold text-neutral-900">
+                      ৳{rec.collectedCash.toLocaleString('en-BD')}
+                    </span>
+                  </div>
+                )}
+                {freeDelivFee > 0 && (
+                  <div className="flex justify-between gap-4 text-xs sm:text-[13px] text-red-700 font-medium">
+                    <span>Free Delivery Fee (Seller)</span>
+                    <span>-৳{freeDelivFee.toLocaleString('en-BD')}</span>
+                  </div>
+                )}
+                <div className="flex justify-between gap-4 text-xs sm:text-[13px] text-red-700 font-medium">
+                  <span>COD Charge</span>
                   <span>
-                    {isCod && advancePaid && dueOnDelivery > 0
-                      ? `Advance Paid${order.advanceGateway ? ` (${order.advanceGateway.toUpperCase()})` : ''}`
-                      : 'Paid Amount'}
-                  </span>
-                  <span className="font-mono tabular-nums">
-                    ৳{resolvedPaidAmount.toLocaleString('en-BD')}
+                    {courierCodCharge > 0 ? `-৳${courierCodCharge.toLocaleString('en-BD')}` : '৳0'}
                   </span>
                 </div>
-              )}
-              {isFreeDelivery && (
-                <div className="flex justify-between gap-3 text-emerald-700 font-semibold">
-                  <span>Delivery Benefit</span>
-                  <span>Free Delivery Applied</span>
+                <div className="flex justify-between gap-4 pt-2 border-t border-neutral-200 font-bold text-emerald-800 text-xs sm:text-[13px]">
+                  <span>Final Sale Amount</span>
+                  <span>৳{finalSaleTotal.toLocaleString('en-BD')}</span>
                 </div>
-              )}
-              <div className="flex justify-between gap-3 pt-1 border-t border-dashed border-neutral-200 font-bold text-neutral-900">
-                <span>{isCod ? 'Due on Delivery' : 'Balance Due'}</span>
-                <span className={`font-mono tabular-nums ${dueOnDelivery === 0 ? 'text-emerald-700' : 'text-neutral-900'}`}>
-                  ৳{dueOnDelivery.toLocaleString('en-BD')}
-                </span>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
+              </>
+            ) : (
+              cfg.showPaidDueRows && (
+                <>
+                  {resolvedPaidAmount > 0 && (
+                    <div className="flex justify-between gap-4 text-xs sm:text-[13px] text-neutral-800 font-medium">
+                      <span>{isCod && advancePaid && dueOnDelivery > 0 ? 'Advance Paid' : 'Paid Amount'}</span>
+                      <span>৳{resolvedPaidAmount.toLocaleString('en-BD')}</span>
+                    </div>
+                  )}
+                  {cfg.showDeliveryBenefit && isFreeDelivery && (
+                    <div className="flex justify-between gap-4 text-xs sm:text-[13px] text-neutral-700">
+                      <span>Delivery</span>
+                      <span className="font-medium">Complimentary</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-4 pt-2 border-t border-neutral-200 font-bold text-neutral-900 text-xs sm:text-[13px]">
+                    <span>{isCod ? 'Cash Due on Delivery' : 'Balance Due'}</span>
+                    <span>৳{dueOnDelivery.toLocaleString('en-BD')}</span>
+                  </div>
+                </>
+              )
+            )}
+          </div>
+        </section>
 
-      {/* 4A. Mobile Itemized List (Clean Hairline Rows — Zero Table Overflow on Phones) */}
-      <div className="sm:hidden print:hidden">
-        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-neutral-500 border-b border-neutral-900 pb-2">
-          <span>Items ({totalUnits} {totalUnits === 1 ? 'pc' : 'pcs'})</span>
-          <span>Amount</span>
-        </div>
-        <div className="divide-y divide-neutral-200 border-b border-neutral-200">
-          {(order.items || []).map((item, idx) => {
-            const itemCode = item.productCode || item.sku;
-            return (
-              <div key={idx} className="py-3 space-y-1">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-neutral-900 text-xs leading-snug break-words">
-                      <span className="font-mono text-[10px] text-neutral-400 mr-1.5">
-                        {String(idx + 1).padStart(2, '0')}
+        {/* 4. Itemized Manifest (Fills middle A4 space gracefully) */}
+        <section className="flex-1 py-6">
+          {/* Mobile List */}
+          <div className="sm:hidden print:hidden">
+            <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 border-b border-neutral-900 pb-2">
+              <span>
+                Items ({totalUnits} {totalUnits === 1 ? 'pc' : 'pcs'})
+              </span>
+              <span>Amount</span>
+            </div>
+            <div className="divide-y divide-neutral-200 border-b border-neutral-300">
+              {(order.items || []).map((item, idx) => {
+                const itemCode = item.productCode || item.sku;
+                return (
+                  <div key={idx} className="py-3.5 space-y-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-neutral-900 text-sm leading-snug break-words">
+                          <span className="text-xs text-neutral-400 mr-2">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          {item.productName}
+                        </p>
+                        {(cfg.showVariant || (cfg.showSku && itemCode)) && (
+                          <p className="text-xs text-neutral-500 mt-0.5">
+                            {cfg.showVariant ? `${item.size} / ${item.color}` : ''}
+                            {cfg.showVariant && cfg.showSku && itemCode ? ' • ' : ''}
+                            {cfg.showSku && itemCode ? itemCode : ''}
+                          </p>
+                        )}
+                      </div>
+                      <span className="font-bold text-neutral-900 text-sm whitespace-nowrap shrink-0">
+                        ৳{(item.totalPrice || 0).toLocaleString('en-BD')}
                       </span>
-                      {item.productName}
-                    </p>
-                    <p className="text-[10px] text-neutral-500 mt-0.5">
-                      {item.size} / {item.color}
-                      {itemCode ? ` • Code: ${itemCode}` : ''}
+                    </div>
+                    <p className="text-xs text-neutral-500">
+                      {cfg.showUnitPrice
+                        ? `${item.quantity} × ৳${(item.unitPrice || 0).toLocaleString('en-BD')}`
+                        : `Qty: ${item.quantity}`}
                     </p>
                   </div>
-                  <span className="font-mono font-bold text-neutral-900 text-xs whitespace-nowrap tabular-nums shrink-0">
-                    ৳{(item.totalPrice || 0).toLocaleString('en-BD')}
-                  </span>
-                </div>
-                <p className="text-[10px] font-mono text-neutral-500 tabular-nums">
-                  Qty: {item.quantity} × ৳{(item.unitPrice || 0).toLocaleString('en-BD')}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 4B. Desktop & A4 Print Table (Pure Minimal Hairline Rules) */}
-      <div className="hidden sm:block print:block">
-        <table className="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr className="border-y border-neutral-900 text-[10px] font-bold uppercase tracking-wider text-neutral-600">
-              <th className="py-2.5 px-2 w-9 text-center">#</th>
-              <th className="py-2.5 px-2">Item &amp; SKU</th>
-              <th className="py-2.5 px-2">Variant</th>
-              <th className="py-2.5 px-2 text-center">Qty</th>
-              <th className="py-2.5 px-2 text-right">Unit Price</th>
-              <th className="py-2.5 px-2 text-right">Total</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-200 border-b border-neutral-200">
-            {(order.items || []).map((item, idx) => {
-              const itemCode = item.productCode || item.sku;
-              return (
-                <tr key={idx}>
-                  <td className="py-2.5 px-2 text-center font-mono text-[11px] text-neutral-400 tabular-nums">
-                    {String(idx + 1).padStart(2, '0')}
-                  </td>
-                  <td className="py-2.5 px-2 text-neutral-900">
-                    <p className="font-semibold text-neutral-900">{item.productName}</p>
-                    {itemCode && (
-                      <span className="text-[10px] font-mono text-neutral-400">
-                        Code: {itemCode}
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-2.5 px-2 text-neutral-600 whitespace-nowrap">
-                    {item.size} / {item.color}
-                  </td>
-                  <td className="py-2.5 px-2 text-center font-semibold text-neutral-900 tabular-nums">
-                    {item.quantity}
-                  </td>
-                  <td className="py-2.5 px-2 text-right font-mono text-neutral-700 whitespace-nowrap tabular-nums">
-                    ৳{(item.unitPrice || 0).toLocaleString('en-BD')}
-                  </td>
-                  <td className="py-2.5 px-2 text-right font-mono font-bold text-neutral-900 whitespace-nowrap tabular-nums">
-                    ৳{(item.totalPrice || 0).toLocaleString('en-BD')}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* 5. Clean Minimal Totals & Summary Section */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pt-1">
-        <div className="order-2 sm:order-1 text-[10px] text-neutral-500 space-y-0.5">
-          <p className="font-semibold text-neutral-700">
-            Summary: {(order.items || []).length} line {(order.items || []).length === 1 ? 'item' : 'items'} ({totalUnits} {totalUnits === 1 ? 'unit' : 'units'})
-          </p>
-          <p>Quality checked &amp; sealed prior to dispatch.</p>
-        </div>
-
-        <div className="order-1 sm:order-2 w-full sm:w-72 space-y-1.5 text-[11px] sm:text-xs sm:ml-auto">
-          <div className="flex justify-between text-neutral-600">
-            <span>Subtotal</span>
-            <span className="font-mono tabular-nums">৳{(order.subtotal || 0).toLocaleString('en-BD')}</span>
+                );
+              })}
+            </div>
           </div>
 
-          {(Number(order.discount) || 0) > 0 && (
-            <div className="flex justify-between text-emerald-700 font-medium">
-              <span>Discount{order.couponCode ? ` (${order.couponCode})` : ''}</span>
-              <span className="font-mono tabular-nums">-৳{(Number(order.discount) || 0).toLocaleString('en-BD')}</span>
-            </div>
-          )}
-
-          {(Number(order.onlineDiscount) || 0) > 0 ? (
-            <div className="flex justify-between text-emerald-700 font-medium">
-              <span>Online Prepayment Discount</span>
-              <span className="font-mono tabular-nums">-৳{(Number(order.onlineDiscount) || 0).toLocaleString('en-BD')}</span>
-            </div>
-          ) : null}
-
-          {isFinalSale ? (
-            <>
-              {deliveryAmt > 0 && (
-                <div className="flex justify-between text-neutral-500">
-                  <span>Delivery Charge (Separate)</span>
-                  <span className="font-mono tabular-nums">৳{deliveryAmt.toLocaleString('en-BD')}</span>
-                </div>
-              )}
-
-              {freeDelivFee > 0 && (
-                <div className="flex justify-between text-red-700 font-medium">
-                  <span>Free Delivery Fee (From Product)</span>
-                  <span className="font-mono tabular-nums">-৳{freeDelivFee.toLocaleString('en-BD')}</span>
-                </div>
-              )}
-
-              <div className="flex justify-between text-red-700 font-medium">
-                <span>COD Charge (Courier Fee)</span>
-                <span className="font-mono tabular-nums">
-                  {courierCodCharge > 0 ? `-৳${courierCodCharge.toLocaleString('en-BD')}` : '৳0'}
-                </span>
-              </div>
-
-              <div className="flex justify-between text-sm font-extrabold text-emerald-700 pt-2 border-t border-neutral-900">
-                <span>Final Sale Amount</span>
-                <span className="font-mono tabular-nums">৳{finalSaleTotal.toLocaleString('en-BD')}</span>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex justify-between text-neutral-600">
-                <span>Delivery Charge</span>
-                <span className="font-mono tabular-nums">
-                  {isFreeDelivery ? 'FREE (৳0)' : `৳${deliveryAmt.toLocaleString('en-BD')}`}
-                </span>
-              </div>
-
-              {customerCodCharge > 0 && (
-                <div className="flex justify-between text-neutral-600">
-                  <span>COD Charge</span>
-                  <span className="font-mono tabular-nums">+৳{customerCodCharge.toLocaleString('en-BD')}</span>
-                </div>
-              )}
-
-              <div className="flex justify-between text-sm font-extrabold text-neutral-900 pt-2 border-t border-neutral-900">
-                <span>Total</span>
-                <span className="font-mono tabular-nums">৳{(order.total || 0).toLocaleString('en-BD')}</span>
-              </div>
-
-              {resolvedPaidAmount > 0 && (
-                <div className="flex justify-between text-emerald-700 font-medium">
-                  <span>{isCod && advancePaid && dueOnDelivery > 0 ? 'Advance Paid' : 'Paid Amount'}</span>
-                  <span className="font-mono tabular-nums">-৳{resolvedPaidAmount.toLocaleString('en-BD')}</span>
-                </div>
-              )}
-
-              <div className="flex justify-between items-center pt-1.5 border-t border-dashed border-neutral-300 font-bold text-neutral-900">
-                <span>{isCod ? 'Cash Due on Delivery' : 'Balance Due'}</span>
-                <span className={`font-mono text-sm tabular-nums ${dueOnDelivery === 0 ? 'text-emerald-700' : 'text-neutral-900'}`}>
-                  ৳{dueOnDelivery.toLocaleString('en-BD')}
-                </span>
-              </div>
-            </>
-          )}
-        </div>
+          {/* Desktop & A4 Print Table */}
+          <div className="hidden sm:block print:block">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-y border-neutral-900 text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-600">
+                  <th className="py-3 px-2 w-10 text-center">#</th>
+                  <th className="py-3 px-2">Description</th>
+                  {cfg.showVariant && <th className="py-3 px-2">Variant</th>}
+                  <th className="py-3 px-2 text-center w-14">Qty</th>
+                  {cfg.showUnitPrice && <th className="py-3 px-2 text-right w-24">Rate</th>}
+                  <th className="py-3 px-2 text-right w-28">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-200 border-b border-neutral-300">
+                {(order.items || []).map((item, idx) => {
+                  const itemCode = item.productCode || item.sku;
+                  return (
+                    <tr key={idx}>
+                      <td className="py-3.5 px-2 text-center text-xs text-neutral-400 align-top">
+                        {String(idx + 1).padStart(2, '0')}
+                      </td>
+                      <td className="py-3.5 px-2 text-neutral-900 align-top">
+                        <p className="font-semibold text-[13px] text-neutral-900 leading-snug">
+                          {item.productName}
+                        </p>
+                        {cfg.showSku && itemCode && (
+                          <span className="text-[11px] text-neutral-500 block mt-0.5">
+                            SKU: {itemCode}
+                          </span>
+                        )}
+                      </td>
+                      {cfg.showVariant && (
+                        <td className="py-3.5 px-2 text-neutral-600 whitespace-nowrap text-xs align-top">
+                          {item.size} / {item.color}
+                        </td>
+                      )}
+                      <td className="py-3.5 px-2 text-center font-semibold text-neutral-900 align-top">
+                        {item.quantity}
+                      </td>
+                      {cfg.showUnitPrice && (
+                        <td className="py-3.5 px-2 text-right text-neutral-700 whitespace-nowrap align-top">
+                          ৳{(item.unitPrice || 0).toLocaleString('en-BD')}
+                        </td>
+                      )}
+                      <td className="py-3.5 px-2 text-right font-bold text-neutral-900 whitespace-nowrap align-top">
+                        ৳{(item.totalPrice || 0).toLocaleString('en-BD')}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
 
-      {/* 6. Minimal Footer */}
-      <div className="pt-4 border-t border-neutral-200 flex flex-col sm:flex-row sm:items-end justify-between gap-4 text-[10px] text-neutral-500">
-        <div className="space-y-0.5 max-w-md">
-          <p className="font-bold text-neutral-700 uppercase tracking-wider">3-Day Exchange Policy</p>
-          <p>
-            3-day size exchange accepted for unworn items with original invoice &amp; tag attached.
-          </p>
-        </div>
+      {/* LOWER SECTION: TOTALS & ANCHORED A4 FOOTER */}
+      <div className="mt-auto pt-4 space-y-8">
+        {/* 5. Totals Block */}
+        <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 pt-2">
+          <div className="order-2 sm:order-1 text-xs text-neutral-500 space-y-1 max-w-xs">
+            {cfg.showSummaryNote && (
+              <>
+                <p className="font-semibold text-neutral-800">
+                  {(order.items || []).length} Line {(order.items || []).length === 1 ? 'Item' : 'Items'} • {totalUnits} {totalUnits === 1 ? 'Unit' : 'Units'}
+                </p>
+                {cfg.qualityNoteText && (
+                  <p className="leading-relaxed">{cfg.qualityNoteText}</p>
+                )}
+              </>
+            )}
+          </div>
 
-        <div className="sm:text-right shrink-0">
-          <div className="border-b border-neutral-300 w-36 sm:ml-auto mb-1" />
-          <p className="font-semibold uppercase tracking-wider text-neutral-600">Authorized Signature</p>
-        </div>
+          <div className="order-1 sm:order-2 w-full sm:w-76 space-y-2 text-[13px] sm:ml-auto">
+            <div className="flex justify-between text-neutral-600">
+              <span>Subtotal</span>
+              <span>৳{(order.subtotal || 0).toLocaleString('en-BD')}</span>
+            </div>
+
+            {cfg.showDiscountRows && (Number(order.discount) || 0) > 0 && (
+              <div className="flex justify-between text-neutral-800 font-medium">
+                <span>Discount{order.couponCode ? ` (${order.couponCode})` : ''}</span>
+                <span>-৳{(Number(order.discount) || 0).toLocaleString('en-BD')}</span>
+              </div>
+            )}
+
+            {cfg.showDiscountRows && (Number(order.onlineDiscount) || 0) > 0 && (
+              <div className="flex justify-between text-neutral-800 font-medium">
+                <span>Prepayment Privilege</span>
+                <span>-৳{(Number(order.onlineDiscount) || 0).toLocaleString('en-BD')}</span>
+              </div>
+            )}
+
+            {isFinalSale ? (
+              <>
+                {deliveryAmt > 0 && (
+                  <div className="flex justify-between text-neutral-500">
+                    <span>Delivery Charge (Separate)</span>
+                    <span>৳{deliveryAmt.toLocaleString('en-BD')}</span>
+                  </div>
+                )}
+
+                {freeDelivFee > 0 && (
+                  <div className="flex justify-between text-red-700 font-medium">
+                    <span>Free Delivery Fee (Seller)</span>
+                    <span>-৳{freeDelivFee.toLocaleString('en-BD')}</span>
+                  </div>
+                )}
+
+                <div className="flex justify-between text-red-700 font-medium">
+                  <span>COD Charge (Courier Fee)</span>
+                  <span>
+                    {courierCodCharge > 0 ? `-৳${courierCodCharge.toLocaleString('en-BD')}` : '৳0'}
+                  </span>
+                </div>
+
+                <div className="flex justify-between text-base font-bold text-emerald-800 pt-2.5 border-t border-neutral-900">
+                  <span>Final Sale Amount</span>
+                  <span>৳{finalSaleTotal.toLocaleString('en-BD')}</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex justify-between text-neutral-600">
+                  <span>Delivery Charge</span>
+                  <span>
+                    {isFreeDelivery ? 'Complimentary (৳0)' : `৳${deliveryAmt.toLocaleString('en-BD')}`}
+                  </span>
+                </div>
+
+                {customerCodCharge > 0 && (
+                  <div className="flex justify-between text-neutral-600">
+                    <span>COD Charge</span>
+                    <span>+৳{customerCodCharge.toLocaleString('en-BD')}</span>
+                  </div>
+                )}
+
+                <div className="flex justify-between text-base font-bold text-neutral-900 pt-2.5 border-t border-neutral-900">
+                  <span>Invoice Total</span>
+                  <span>৳{(order.total || 0).toLocaleString('en-BD')}</span>
+                </div>
+
+                {cfg.showPaidDueRows && resolvedPaidAmount > 0 && (
+                  <div className="flex justify-between text-neutral-700 font-medium">
+                    <span>{isCod && advancePaid && dueOnDelivery > 0 ? 'Advance Paid' : 'Paid Amount'}</span>
+                    <span>-৳{resolvedPaidAmount.toLocaleString('en-BD')}</span>
+                  </div>
+                )}
+
+                {cfg.showPaidDueRows && (
+                  <div className="flex justify-between items-center pt-2 border-t border-dashed border-neutral-300 font-bold text-neutral-900 text-sm">
+                    <span>{isCod ? 'Cash Due on Delivery' : 'Balance Due'}</span>
+                    <span className="text-base">৳{dueOnDelivery.toLocaleString('en-BD')}</span>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </section>
+
+        {/* 6. Anchored Minimal A4 Footer */}
+        {(cfg.showExchangePolicy || cfg.showSignature || footerCustomFields.length > 0) && (
+          <footer className="pt-5 border-t border-neutral-900 flex flex-col sm:flex-row sm:items-end justify-between gap-6 text-[11px] text-neutral-500">
+            <div className="space-y-2 max-w-md">
+              {cfg.showExchangePolicy && (
+                <div className="space-y-1">
+                  {cfg.exchangePolicyTitle && (
+                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-neutral-800">
+                      {cfg.exchangePolicyTitle}
+                    </p>
+                  )}
+                  {cfg.exchangePolicyText && (
+                    <p className="leading-relaxed">{cfg.exchangePolicyText}</p>
+                  )}
+                </div>
+              )}
+
+              {footerCustomFields.length > 0 && (
+                <div className="flex flex-wrap gap-x-5 gap-y-1 pt-1 text-[11px] text-neutral-700">
+                  {footerCustomFields.map((field) => (
+                    <span key={field.id}>
+                      {field.label ? <strong className="font-semibold text-neutral-900">{field.label}: </strong> : null}
+                      {field.value}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {cfg.showSignature && (
+              <div className="sm:text-right shrink-0">
+                <div className="border-b border-neutral-400 w-40 sm:ml-auto mb-1.5" />
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-700">
+                  {cfg.signatureLabel || 'Authorized Signature'}
+                </p>
+              </div>
+            )}
+          </footer>
+        )}
       </div>
     </div>
   );

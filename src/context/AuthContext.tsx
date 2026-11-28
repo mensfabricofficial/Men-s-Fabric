@@ -23,9 +23,7 @@ import { staffService } from '../services/staffService';
 const STAFF_SESSION_KEY = 'mf_admin_staff_session_v1';
 
 const PRIMARY_OWNER_EMAILS = new Set([
-  'admin@mensfabric.com',
-  'mensfabricofficial@gmail.com',
-  'me@admin.com',
+  'selveelifestyle@gmail.com',
 ]);
 
 interface AuthContextType {
@@ -111,7 +109,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const emailLower = user.email?.trim().toLowerCase() || '';
     return (
       user.uid === ADMIN_CONFIG.PRIMARY_ADMIN_UID ||
-      user.uid === 'lw3mX9AivNduzBGundo3rB2jZcp2' ||
       PRIMARY_OWNER_EMAILS.has(emailLower) ||
       ADMIN_CONFIG.SECONDARY_ADMIN_UIDS.includes(user.uid)
     );

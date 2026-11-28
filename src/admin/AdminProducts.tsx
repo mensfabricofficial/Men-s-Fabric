@@ -724,13 +724,10 @@ service cloud.firestore {
 
     function isAdmin() {
       return isAuthenticated() && (
-        request.auth.uid == 'HvhASQq3i8M7cFdrHRTC7f6hbuH3' ||
-        request.auth.uid == 'lw3mX9AivNduzBGundo3rB2jZcp2' ||
+        request.auth.uid == 'a9Sun0ivNiNsXC0sxOxZq2PB1MD2' ||
         request.auth.token.admin == true ||
         request.auth.token.email in [
-          'mensfabricofficial@gmail.com',
-          'admin@mensfabric.com',
-          'me@admin.com'
+          'selveelifestyle@gmail.com'
         ]
       );
     }
@@ -2561,7 +2558,7 @@ service cloud.firestore {
 
             <div className="flex gap-2 pt-3 border-t border-neutral-200 shrink-0">
               <a
-                href="https://console.firebase.google.com/project/men-s-fabric-71eb8/firestore/rules"
+                href="https://console.firebase.google.com/project/selvee-life-style/firestore/rules"
                 target="_blank"
                 rel="noreferrer"
                 className="flex-1 py-2.5 bg-neutral-900 text-white text-xs font-bold uppercase tracking-wider rounded-xl hover:bg-black text-center flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"

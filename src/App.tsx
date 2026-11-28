@@ -46,6 +46,7 @@ import { AdminNotifications } from './admin/AdminNotifications';
 import { AdminCustomers } from './admin/AdminCustomers';
 import { AdminReviews } from './admin/AdminReviews';
 import { AdminSettings } from './admin/AdminSettings';
+import { AdminInvoiceDesigner } from './admin/AdminInvoiceDesigner';
 import { AdminAdmins } from './admin/AdminAdmins';
 import { AdminAudit } from './admin/AdminAudit';
 
@@ -74,6 +75,7 @@ const VALID_ADMIN_TABS: AdminTab[] = [
   'notifications',
   'admins',
   'audit',
+  'invoice_builder',
   'settings',
 ];
 
@@ -100,15 +102,18 @@ const AppContent: React.FC = () => {
 
   const validAdminTabs = VALID_ADMIN_TABS;
 
-  const firstAllowedTab = validAdminTabs.find((t) => hasMenuPermission(t)) || 'dashboard';
-  const effectiveAdminTab: AdminTab = hasMenuPermission(adminTab) ? adminTab : firstAllowedTab;
+  const canAccessTab = (tab: AdminTab) =>
+    hasMenuPermission(tab) || (tab === 'invoice_builder' && hasMenuPermission('settings'));
+
+  const firstAllowedTab = validAdminTabs.find((t) => canAccessTab(t)) || 'dashboard';
+  const effectiveAdminTab: AdminTab = canAccessTab(adminTab) ? adminTab : firstAllowedTab;
 
   useEffect(() => {
     if (currentRoute.startsWith('/admin')) {
       const search = currentRoute.includes('?') ? currentRoute.split('?')[1] : '';
       const rawTab = new URLSearchParams(search).get('tab');
       const mapped = (rawTab === 'orders' ? 'pipeline' : rawTab) as AdminTab | null;
-      if (mapped && validAdminTabs.includes(mapped) && hasMenuPermission(mapped)) {
+      if (mapped && validAdminTabs.includes(mapped) && canAccessTab(mapped)) {
         setAdminTab(mapped);
       }
     }
@@ -123,7 +128,7 @@ const AppContent: React.FC = () => {
       if (detail) {
         window.history.pushState({}, '', detail);
         setCurrentRoute(detail);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
       }
     };
     window.addEventListener('popstate', handlePopState);
@@ -137,7 +142,7 @@ const AppContent: React.FC = () => {
   const navigate = (route: string) => {
     window.history.pushState({}, '', route);
     setCurrentRoute(route);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
   const pathname = currentRoute.split('?')[0];
@@ -157,7 +162,7 @@ const AppContent: React.FC = () => {
     }
 
     const handleSelectAdminTab = (tab: AdminTab) => {
-      if (hasMenuPermission(tab)) {
+      if (canAccessTab(tab)) {
         setAdminTab(tab);
       }
     };
@@ -194,6 +199,7 @@ const AppContent: React.FC = () => {
             {effectiveAdminTab === 'notifications' && <AdminNotifications />}
             {effectiveAdminTab === 'admins' && <AdminAdmins />}
             {effectiveAdminTab === 'audit' && <AdminAudit />}
+            {effectiveAdminTab === 'invoice_builder' && <AdminInvoiceDesigner />}
             {effectiveAdminTab === 'settings' && <AdminSettings />}
           </ErrorBoundary>
         </AdminLayout>

@@ -159,8 +159,12 @@ export const AdminOrderPipeline: React.FC = () => {
   const [modalActionMenuOpen, setModalActionMenuOpen] = useState(false);
   const [pendingCancelMode, setPendingCancelMode] = useState(false);
   const [cancelReasonInput, setCancelReasonInput] = useState('');
+  const [pendingRefundCancelMode, setPendingRefundCancelMode] = useState(false);
+  const [refundAmountInput, setRefundAmountInput] = useState('0');
+  const [refundReasonInput, setRefundReasonInput] = useState('Payment not received');
   const rowMenuRef = useRef<HTMLDivElement | null>(null);
   const modalActionMenuRef = useRef<HTMLDivElement | null>(null);
+  const refundLineRef = useRef<HTMLDivElement | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
 
@@ -230,7 +234,10 @@ export const AdminOrderPipeline: React.FC = () => {
     setTimeout(() => setToast(null), 3500);
   };
 
-  const openInspector = (ord: Order, opts?: { cancelMode?: boolean }) => {
+  const openInspector = (
+    ord: Order,
+    opts?: { cancelMode?: boolean; refundCancelMode?: boolean }
+  ) => {
     setSelectedOrderId(ord.id);
     setHandoffNote('');
     setEditingFieldKey(null);
@@ -257,6 +264,13 @@ export const AdminOrderPipeline: React.FC = () => {
         ? String(Number(((initCodCharge / initCollected) * 100).toFixed(2)))
         : '0'
     );
+    const paidForRefund =
+      ord.paymentStatus === 'paid'
+        ? Math.max(0, Number(ord.paidAmount ?? ord.total) || 0)
+        : Math.max(0, Number(ord.paidAmount ?? ord.advanceAmount ?? ord.paymentDetails?.advanceAmount) || 0);
+    setRefundAmountInput(String(paidForRefund));
+    setRefundReasonInput('Payment not received');
+    setPendingRefundCancelMode(Boolean(opts?.refundCancelMode));
     setCancelReasonInput('');
     setStageErrorMsg(null);
     setModalActionMenuOpen(false);
@@ -588,6 +602,26 @@ export const AdminOrderPipeline: React.FC = () => {
     );
   };
 
+  const handleRefundAndCancelOrder = (ord: Order, amount: number, reason: string) => {
+    const safeRefundAmount = Math.max(0, Number(amount) || 0);
+    const cleanReason = reason.trim() || 'Payment not received';
+    runWorkflowTask(async () => {
+      const updated = await orderService.transferOrderStage({
+        orderId: ord.id,
+        nextStage: 'cancelled',
+        subStatus: 'REFUNDED',
+        markPaymentStatus: 'refunded',
+        refundAmount: safeRefundAmount,
+        handlerName: actorDisplayName,
+        handlerEmail: currentEmail || undefined,
+        note: cleanReason,
+        cancelReason: cleanReason,
+      });
+      setPendingRefundCancelMode(false);
+      return updated;
+    }, `Payment refunded (৳${safeRefundAmount.toLocaleString('en-BD')}) & ${ord.orderNumber} cancelled`);
+  };
+
   // ================= COUNTS & FILTERING =================
   const stageCounts: Record<StageTabFilter, number> = {
     all: orders.length,
@@ -724,14 +758,14 @@ export const AdminOrderPipeline: React.FC = () => {
                     const paymentColor =
                       ord.paymentStatus === 'paid'
                         ? 'text-emerald-600'
-                        : ord.paymentStatus === 'failed'
+                        : ord.paymentStatus === 'failed' || ord.paymentStatus === 'refunded'
                         ? 'text-red-600'
-                        : ord.paymentStatus === 'refunded'
-                        ? 'text-neutral-600'
                         : 'text-amber-500';
 
                     const paymentLabel =
-                      ord.paymentMethod === 'cod' && ord.paymentStatus !== 'paid'
+                      ord.paymentStatus === 'refunded'
+                        ? 'REFUNDED'
+                        : ord.paymentMethod === 'cod' && ord.paymentStatus !== 'paid'
                         ? 'PENDING (COD)'
                         : (ord.paymentStatus || 'pending').toUpperCase();
 
@@ -888,7 +922,8 @@ export const AdminOrderPipeline: React.FC = () => {
         // Calculate continuous serial numbers across the entire slip (01 -> N)
         const baseCustomerCount = wf.customerFields.length; // 6
         const paymentStartSerial = baseCustomerCount + 3; // 09 (after 07 Amount, 08 Method)
-        const stockStartSerial = paymentStartSerial + wf.paymentSteps.length;
+        const paymentRefundSerial = paymentStartSerial + wf.paymentSteps.length;
+        const stockStartSerial = paymentRefundSerial + 1;
         const stockStepCount = Math.max(1, wf.stockFieldSteps.length);
         const deliveryStartSerial = stockStartSerial + stockStepCount;
         const codRecSerial = deliveryStartSerial + wf.deliverySteps.length;
@@ -1159,8 +1194,18 @@ export const AdminOrderPipeline: React.FC = () => {
                 <div className="border-t border-dashed border-neutral-400 pt-3">
                   <div className="flex justify-between items-center border-b border-dashed border-neutral-400 pb-1 mb-1">
                     <span className="font-bold uppercase tracking-wider">PAYMENT &amp; FINANCE</span>
-                    <span className={selectedOrder.paymentStatus === 'paid' ? 'text-emerald-700 font-bold' : 'text-amber-700 font-bold'}>
-                      {wf.isCod && selectedOrder.paymentStatus !== 'paid'
+                    <span
+                      className={
+                        selectedOrder.paymentStatus === 'paid'
+                          ? 'text-emerald-700 font-bold'
+                          : selectedOrder.paymentStatus === 'refunded' || selectedOrder.paymentStatus === 'failed'
+                          ? 'text-red-700 font-bold'
+                          : 'text-amber-700 font-bold'
+                      }
+                    >
+                      {selectedOrder.paymentStatus === 'refunded'
+                        ? 'REFUNDED'
+                        : wf.isCod && selectedOrder.paymentStatus !== 'paid'
                         ? 'Awaiting Cash Collection'
                         : (selectedOrder.paymentStatus || 'pending').toUpperCase()}
                     </span>
@@ -1457,6 +1502,142 @@ export const AdminOrderPipeline: React.FC = () => {
                         </div>
                       );
                     })}
+
+                    {/* Payment Refund & Order Cancel Line */}
+                    {(() => {
+                      const isRefunded = selectedOrder.paymentStatus === 'refunded';
+                      const recordedPaid =
+                        selectedOrder.paymentStatus === 'paid'
+                          ? Math.max(0, Number(selectedOrder.paidAmount ?? selectedOrder.total) || 0)
+                          : Math.max(
+                              0,
+                              Number(
+                                selectedOrder.paidAmount ??
+                                  selectedOrder.advanceAmount ??
+                                  selectedOrder.paymentDetails?.advanceAmount
+                              ) || 0
+                            );
+                      const canRefundCancel =
+                        !isClosed && currentStage !== 'completed' && (canVerifyPayment || canCancel);
+
+                      return (
+                        <div
+                          ref={refundLineRef}
+                          className={`py-2 flex flex-col gap-2 ${
+                            pendingRefundCancelMode ? 'bg-red-50/70 px-2 -mx-2 rounded' : ''
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-1.5">
+                              <span className="text-neutral-400">
+                                {String(paymentRefundSerial).padStart(2, '0')}.
+                              </span>
+                              <span className="font-bold">Payment Refund &amp; Cancel:</span>
+                              {isRefunded ? (
+                                <span className="font-sans font-semibold text-red-700 break-words">
+                                  Refunded ৳{(Number(selectedOrder.pipeline?.refundAmount) || 0).toLocaleString('en-BD')} · Order Cancelled
+                                  {selectedOrder.pipeline?.cancelledReason
+                                    ? ` (${selectedOrder.pipeline.cancelledReason})`
+                                    : ''}
+                                  {selectedOrder.pipeline?.refundedBy
+                                    ? ` · by ${selectedOrder.pipeline.refundedBy}`
+                                    : ''}
+                                </span>
+                              ) : isClosed ? (
+                                <span className="font-sans text-neutral-500">
+                                  Order {currentStage} (No refund)
+                                </span>
+                              ) : (
+                                <span className="font-sans text-neutral-600">
+                                  {recordedPaid > 0
+                                    ? `Paid/Advance ৳${recordedPaid.toLocaleString('en-BD')} · Refund & cancel if unpaid/invalid`
+                                    : 'Payment not received? Mark refunded & cancel order'}
+                                </span>
+                              )}
+                            </div>
+
+                            {isRefunded ? (
+                              <span className="font-mono font-bold text-red-700 shrink-0">
+                                ✓ Refunded
+                              </span>
+                            ) : canRefundCancel ? (
+                              !pendingRefundCancelMode && (
+                                <button
+                                  type="button"
+                                  disabled={processing}
+                                  onClick={() => {
+                                    setRefundAmountInput(String(recordedPaid));
+                                    setRefundReasonInput('Payment not received');
+                                    setPendingRefundCancelMode(true);
+                                  }}
+                                  className="px-3 py-1 rounded text-[11px] font-bold border border-red-300 bg-red-50 text-red-700 hover:bg-red-600 hover:text-white cursor-pointer transition-colors shrink-0 font-sans"
+                                >
+                                  Refund &amp; Cancel
+                                </button>
+                              )
+                            ) : (
+                              <span className="text-[11px] font-mono text-neutral-400 shrink-0">—</span>
+                            )}
+                          </div>
+
+                          {pendingRefundCancelMode && canRefundCancel && (
+                            <div className="pl-5 space-y-2 font-sans">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <label className="text-[11px] font-semibold text-neutral-700 flex items-center gap-1.5">
+                                  <span>Refund Amount (৳):</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={refundAmountInput}
+                                    onChange={(e) => setRefundAmountInput(e.target.value)}
+                                    className="px-2 py-1 border border-red-300 rounded font-mono text-xs w-28 bg-white font-bold text-neutral-900"
+                                  />
+                                </label>
+                                {Number(refundAmountInput) > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setRefundAmountInput('0')}
+                                    className="px-2 py-1 border border-neutral-300 bg-white text-neutral-700 hover:border-black rounded text-[11px] font-semibold cursor-pointer"
+                                  >
+                                    Set ৳0 (Not Received)
+                                  </button>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  value={refundReasonInput}
+                                  onChange={(e) => setRefundReasonInput(e.target.value)}
+                                  placeholder="Reason (e.g. Payment not received, Invalid TrxID)"
+                                  className="flex-1 min-w-[200px] px-2.5 py-1 border border-red-300 rounded text-xs bg-white"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={processing}
+                                  onClick={() =>
+                                    handleRefundAndCancelOrder(
+                                      selectedOrder,
+                                      Math.max(0, Number(refundAmountInput) || 0),
+                                      refundReasonInput || handoffNote.trim() || 'Payment not received'
+                                    )
+                                  }
+                                  className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded font-bold text-[11px] cursor-pointer"
+                                >
+                                  Confirm Refund &amp; Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setPendingRefundCancelMode(false)}
+                                  className="px-2.5 py-1 border border-neutral-300 bg-white text-neutral-700 rounded text-[11px] font-semibold cursor-pointer"
+                                >
+                                  Dismiss
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -2218,6 +2399,35 @@ export const AdminOrderPipeline: React.FC = () => {
                                 <span>Return Order</span>
                               </button>
                             )}
+                            {(canVerifyPayment || canCancel) && !isClosed && currentStage !== 'completed' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setModalActionMenuOpen(false);
+                                  const paidForRefund =
+                                    selectedOrder.paymentStatus === 'paid'
+                                      ? Math.max(0, Number(selectedOrder.paidAmount ?? selectedOrder.total) || 0)
+                                      : Math.max(
+                                          0,
+                                          Number(
+                                            selectedOrder.paidAmount ??
+                                              selectedOrder.advanceAmount ??
+                                              selectedOrder.paymentDetails?.advanceAmount
+                                          ) || 0
+                                        );
+                                  setRefundAmountInput(String(paidForRefund));
+                                  setRefundReasonInput('Payment not received');
+                                  setPendingRefundCancelMode(true);
+                                  setTimeout(() => {
+                                    refundLineRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                  }, 60);
+                                }}
+                                className="w-full px-3 py-2 text-left hover:bg-red-50 text-red-700 font-bold flex items-center gap-2 cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>Refund Payment &amp; Cancel...</span>
+                              </button>
+                            )}
                             {showCancel && (
                               <button
                                 type="button"
@@ -2502,6 +2712,18 @@ export const AdminOrderPipeline: React.FC = () => {
               >
                 <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                 <span>Return Order</span>
+              </button>
+            )}
+
+            {st !== 'completed' && st !== 'cancelled' && st !== 'returned' && (canVerifyPayment || canCancel) && (
+              <button
+                type="button"
+                disabled={processing}
+                onClick={() => openInspector(ord, { refundCancelMode: true })}
+                className="w-full px-3 py-2 text-left hover:bg-red-50 text-red-700 font-bold flex items-center gap-2 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <span>Refund Payment &amp; Cancel...</span>
               </button>
             )}
 

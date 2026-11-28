@@ -31,6 +31,7 @@ import {
   Boxes,
   ChevronLeft,
   ChevronRight,
+  FileText,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -72,6 +73,7 @@ export type AdminTab =
   | 'notifications'
   | 'admins'
   | 'audit'
+  | 'invoice_builder'
   | 'settings';
 
 interface AdminHeaderContextValue {
@@ -241,11 +243,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     { id: 'notifications', label: 'Notifications', icon: <Bell className="w-4 h-4" /> },
     { id: 'admins', label: 'Staff & Roles', icon: <ShieldCheck className="w-4 h-4" /> },
     { id: 'audit', label: 'Audit Logs', icon: <History className="w-4 h-4" /> },
+    { id: 'invoice_builder', label: 'Demo Invoice', icon: <FileText className="w-4 h-4" /> },
     { id: 'settings', label: 'Store Settings', icon: <Settings className="w-4 h-4" /> },
   ];
 
   const menuItems = allMenuItems.filter((item) =>
-    item.id === 'pipeline' ? Boolean(firstPermittedWorkflowTab) : hasMenuPermission(item.id)
+    item.id === 'pipeline'
+      ? Boolean(firstPermittedWorkflowTab)
+      : item.id === 'invoice_builder'
+      ? hasMenuPermission('invoice_builder') || hasMenuPermission('settings')
+      : hasMenuPermission(item.id)
   );
 
   const toggleDesktopSidebar = () => {

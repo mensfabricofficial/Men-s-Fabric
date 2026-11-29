@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronRight, Shield, Award, Layers } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Product, Category, Banner } from '../types';
 import { productService } from '../services/productService';
@@ -111,7 +111,7 @@ const CategoryTile: React.FC<{ cat: Category; onNavigate: (route: string) => voi
         if (!ready) return;
         onNavigate(`/category/${cat.slug || cat.id}`);
       }}
-      className={`group relative aspect-[4/5] bg-neutral-100 rounded-xl overflow-hidden shadow-xs transition-shadow duration-300 ${
+      className={`group relative aspect-[3/4] bg-neutral-100 rounded-xl overflow-hidden shadow-xs transition-shadow duration-300 ${
         ready ? 'cursor-pointer hover:shadow-xl' : 'cursor-default'
       }`}
     >
@@ -259,7 +259,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const heroBanners = banners.slice(0, 2);
 
   return (
-    <div className="space-y-7 sm:space-y-10">
+    <div className="space-y-7 sm:space-y-10 pb-10 sm:pb-14">
       
       {/* Banner Section — 2 compact cards side-by-side on desktop, stacked same 3:2 size on mobile */}
       <section className="max-w-[1660px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6">
@@ -402,9 +402,12 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         )}
 
         {loadingProducts ? (
-          <div className="flex gap-3 sm:gap-6 overflow-x-auto no-scrollbar pb-1">
+          <div className="flex gap-4 sm:gap-6 overflow-x-auto no-scrollbar pb-1">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="w-[46%] sm:w-[31%] lg:w-[23.8%] shrink-0">
+              <div
+                key={i}
+                className="w-[calc((100%-16px)/2)] sm:w-[calc((100%-24px)/2)] md:w-[calc((100%-72px)/4)] shrink-0"
+              >
                 <ProductCardSkeleton />
               </div>
             ))}
@@ -425,12 +428,12 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             onMouseUp={handleSliderMouseUpOrLeave}
             onMouseLeave={handleSliderMouseUpOrLeave}
             onClickCapture={handleSliderClickCapture}
-            className="flex gap-3 sm:gap-6 overflow-x-auto no-scrollbar snap-x snap-mandatory touch-pan-x pb-1 cursor-grab active:cursor-grabbing select-none"
+            className="flex gap-4 sm:gap-6 overflow-x-auto no-scrollbar snap-x snap-mandatory touch-pan-x pt-1.5 pb-2 cursor-grab active:cursor-grabbing select-none"
           >
             {newArrivals.map((product) => (
               <div
                 key={product.id}
-                className="w-[46%] sm:w-[31%] lg:w-[23.8%] shrink-0 snap-start"
+                className="w-[calc((100%-16px)/2)] sm:w-[calc((100%-24px)/2)] md:w-[calc((100%-72px)/4)] shrink-0 snap-start"
               >
                 <ProductCard product={product} onNavigate={onNavigate} />
               </div>
@@ -454,7 +457,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
             className="flex items-end justify-between pb-3 sm:pb-3.5 border-b border-neutral-200 mb-5 sm:mb-6"
           >
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">Best Sellers</h2>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">Best Selling</h2>
             <button
               onClick={() => onNavigate('/shop?filter=best')}
               className="text-xs font-bold uppercase tracking-wider text-black hover:underline flex items-center gap-1 cursor-pointer group shrink-0"
@@ -472,61 +475,6 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           emptyDescription="Our most-loved menswear essentials will appear here shortly."
           onNavigate={onNavigate}
         />
-      </section>
-
-      {/* Brand Craftsmanship Spotlight */}
-      <section className="bg-neutral-50 border-t border-neutral-200 py-12 sm:py-16">
-        <div className="max-w-[1660px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-10 sm:gap-14 text-center md:text-left">
-            <motion.div
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.4, delay: 0, ease: [0.16, 1, 0.3, 1] }}
-              className="space-y-3.5 group"
-            >
-              <div className="w-11 h-11 rounded-lg bg-black text-white flex items-center justify-center mx-auto md:mx-0 group-hover:scale-105 transition-transform duration-300">
-                <Layers className="w-5 h-5" />
-              </div>
-              <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-widest">Heritage & Weave</h3>
-              <p className="text-xs text-neutral-600 leading-relaxed">
-                Every fabric is hand-selected from the finest mills. From long-staple Egyptian cottons to raw linen blends designed specifically for the climate of Bangladesh.
-              </p>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.4, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-              className="space-y-3.5 group"
-            >
-              <div className="w-11 h-11 rounded-lg bg-black text-white flex items-center justify-center mx-auto md:mx-0 group-hover:scale-105 transition-transform duration-300">
-                <Award className="w-5 h-5" />
-              </div>
-              <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-widest">Tailored Precision</h3>
-              <p className="text-xs text-neutral-600 leading-relaxed">
-                Engineered with bespoke collar stiffeners, reinforced seam finishes, and natural drape to ensure comfortable all-day wear without compromise.
-              </p>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.4, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="space-y-3.5 group"
-            >
-              <div className="w-11 h-11 rounded-lg bg-black text-white flex items-center justify-center mx-auto md:mx-0 group-hover:scale-105 transition-transform duration-300">
-                <Shield className="w-5 h-5" />
-              </div>
-              <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-widest">Trust & Integrity</h3>
-              <p className="text-xs text-neutral-600 leading-relaxed">
-                Inspect your package right at your doorstep before final payment. We pride ourselves on transparent, dependable Cash on Delivery across the nation.
-              </p>
-            </motion.div>
-          </div>
-        </div>
       </section>
 
     </div>

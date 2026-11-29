@@ -84,7 +84,7 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
     { label: 'Home', href: '/' },
     { label: 'All Products', href: '/shop' },
     { label: 'New Arrivals', href: '/shop?filter=new' },
-    { label: 'Best Sellers', href: '/shop?filter=best' },
+    { label: 'Best Selling', href: '/shop?filter=best' },
     { label: 'Track Order', href: '/track-order' },
     { label: 'About', href: '/about' },
   ];

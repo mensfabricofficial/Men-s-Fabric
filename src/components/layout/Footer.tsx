@@ -4,10 +4,6 @@ import {
   Mail, 
   MapPin, 
   MessageCircle, 
-  Truck, 
-  ShieldCheck, 
-  RotateCcw, 
-  CheckCircle, 
   Facebook, 
   Instagram, 
   Youtube 
@@ -31,50 +27,6 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
 
   return (
     <footer className="bg-black text-white border-t border-neutral-800 pb-20 md:pb-0">
-      {/* Trust Badges Bar */}
-      <div className="border-b border-neutral-800 py-8 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-[1660px] mx-auto grid grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center shrink-0">
-              <Truck className="w-4 h-4 text-neutral-300" />
-            </div>
-            <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-white">Nationwide Delivery</h4>
-              <p className="text-[11px] text-neutral-400">Cash on Delivery across all 64 districts</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-4 h-4 text-neutral-300" />
-            </div>
-            <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-white">100% Premium Fabric</h4>
-              <p className="text-[11px] text-neutral-400">Carefully curated authentic fabrics</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center shrink-0">
-              <RotateCcw className="w-4 h-4 text-neutral-300" />
-            </div>
-            <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-white">Easy 3-Day Exchange</h4>
-              <p className="text-[11px] text-neutral-400">Hassle-free replacement policy</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center shrink-0">
-              <CheckCircle className="w-4 h-4 text-neutral-300" />
-            </div>
-            <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-white">Customer Support</h4>
-              <p className="text-[11px] text-neutral-400">Direct assistance via Phone & WhatsApp</p>
-            </div>
-          </div>
-        </div>
-      </div>
 
       {/* Main Footer Links */}
       <div className="max-w-[1660px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
@@ -218,7 +170,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               </li>
               <li>
                 <button onClick={() => onNavigate('/shop?filter=best')} className="hover:text-white transition-colors cursor-pointer">
-                  Best Sellers
+                  Best Selling
                 </button>
               </li>
               <li>

@@ -32,11 +32,12 @@ export const Code128Barcode: React.FC<Code128BarcodeProps> = ({
   showText = true,
 }) => {
   const sanitized = useMemo(() => {
-    const clean = (value || 'INV-000000')
+    const clean = (value || '000000')
       .trim()
+      .replace(/^#/, '')
       .replace(/[^\x20-\x7E]/g, '')
       .slice(0, 32);
-    return clean || 'INV-000000';
+    return clean || '000000';
   }, [value]);
 
   const { bars, totalWidth } = useMemo(() => {
@@ -55,8 +56,8 @@ export const Code128Barcode: React.FC<Code128BarcodeProps> = ({
     codes.push(checksum % 103);
     codes.push(STOP);
 
-    const quietZone = 8;
-    let cursor = quietZone;
+    // Bars span 0..totalWidth edge-to-edge (white page margin acts as outer quiet zone)
+    let cursor = 0;
     const rects: Array<{ x: number; w: number }> = [];
 
     for (const symbolIdx of codes) {
@@ -72,12 +73,14 @@ export const Code128Barcode: React.FC<Code128BarcodeProps> = ({
 
     return {
       bars: rects,
-      totalWidth: cursor + quietZone,
+      totalWidth: cursor,
     };
   }, [sanitized]);
 
+  const chars = useMemo(() => sanitized.split(''), [sanitized]);
+
   return (
-    <div className={`inline-flex flex-col items-center select-none ${className}`}>
+    <div className={`inline-flex flex-col items-stretch select-none ${className}`}>
       <svg
         viewBox={`0 0 ${totalWidth} ${height}`}
         className="w-full h-auto block"
@@ -98,12 +101,22 @@ export const Code128Barcode: React.FC<Code128BarcodeProps> = ({
         ))}
       </svg>
       {showText && (
-        <span
-          className="text-[9px] tracking-[0.26em] text-neutral-600 uppercase mt-1 leading-none font-medium"
+        <div
+          className={`w-full mt-1.5 text-[11px] sm:text-xs font-bold text-neutral-900 leading-none select-text ${
+            chars.length >= 8
+              ? 'flex items-center justify-between'
+              : 'text-center tracking-[0.24em]'
+          }`}
           style={{ fontVariantNumeric: 'tabular-nums lining-nums' }}
         >
-          {sanitized}
-        </span>
+          {chars.length >= 8
+            ? chars.map((ch, idx) => (
+                <span key={idx} className="leading-none">
+                  {ch}
+                </span>
+              ))
+            : sanitized}
+        </div>
       )}
     </div>
   );

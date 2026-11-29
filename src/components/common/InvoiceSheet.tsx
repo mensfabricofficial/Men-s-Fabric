@@ -24,8 +24,7 @@ interface InvoiceSheetProps {
 export const getFormattedInvoiceNumber = (orderNumber?: string, fallbackId?: string): string => {
   const raw = (orderNumber || fallbackId || '000000').trim();
   const clean = raw.replace(/^#/, '').trim();
-  if (/^INV-/i.test(clean)) return clean.toUpperCase();
-  return `INV-${clean}`;
+  return clean || '000000';
 };
 
 export const InvoiceSheet: React.FC<InvoiceSheetProps> = ({
@@ -165,14 +164,14 @@ export const InvoiceSheet: React.FC<InvoiceSheetProps> = ({
               )}
             </div>
 
-            <p className="text-2xl sm:text-[26px] font-bold tracking-tight text-neutral-900 leading-none">
-              {invoiceNumber}
-            </p>
-
-            {cfg.showBarcode && (
-              <div className="w-44 sm:w-48 pt-0.5">
-                <Code128Barcode value={invoiceNumber} height={32} showText={false} className="w-full" />
+            {cfg.showBarcode ? (
+              <div className="w-48 sm:w-52 pt-0.5">
+                <Code128Barcode value={invoiceNumber} height={36} showText={true} className="w-full" />
               </div>
+            ) : (
+              <p className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900 leading-none">
+                {invoiceNumber}
+              </p>
             )}
           </div>
         </header>

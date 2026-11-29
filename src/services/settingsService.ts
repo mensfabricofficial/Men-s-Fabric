@@ -57,7 +57,7 @@ export const defaultInvoiceConfig: InvoiceConfig = {
   showStatusBadge: true,
   showBarcode: true,
 
-  showOrderRef: true,
+  showOrderRef: false,
   showIssueDate: true,
   showIssueTime: true,
   showOrderStatus: true,

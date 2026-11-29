@@ -78,6 +78,14 @@
   background: #52525b;
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Smooth GPU-accelerated Animations */
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(4px); }

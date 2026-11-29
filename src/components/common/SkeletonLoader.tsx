@@ -43,22 +43,18 @@ export const CategoryCardSkeleton: React.FC = () => {
 export const ProductCardSkeleton: React.FC = () => {
   return (
     <div aria-hidden="true" className="flex flex-col bg-white overflow-hidden select-none">
-      <div className="relative w-full aspect-square rounded-lg border border-neutral-200/70 skeleton-shimmer overflow-hidden">
-        <div className="absolute bottom-2.5 left-2.5 w-8 h-8 sm:w-9 sm:h-9 rounded-md bg-white/70" />
-      </div>
+      <div className="relative w-full aspect-square rounded-lg border border-neutral-200/70 skeleton-shimmer overflow-hidden" />
       <div className="pt-3 pb-2 space-y-2">
         <div className="flex items-center justify-between gap-3">
           <div className="h-3.5 w-3/5 skeleton-shimmer rounded-sm" />
           <div className="h-3 w-12 skeleton-shimmer rounded-sm" />
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <div className="h-3 w-1/3 skeleton-shimmer rounded-sm" />
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <div className="h-3.5 w-1/3 skeleton-shimmer rounded-sm" />
           <div className="flex items-center gap-1">
-            <div className="w-2.5 h-2.5 rounded-full skeleton-shimmer" />
             <div className="w-2.5 h-2.5 rounded-full skeleton-shimmer" />
           </div>
         </div>
-        <div className="h-3.5 w-1/3 skeleton-shimmer rounded-sm pt-0.5" />
       </div>
     </div>
   );

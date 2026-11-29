@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Shield, Award, Layers } from 'lucide-react';
 import { motion } from 'motion/react';
-import { Product, Category, Banner, Review } from '../types';
+import { Product, Category, Banner } from '../types';
 import { productService } from '../services/productService';
 import { settingsService } from '../services/settingsService';
+import { ProductCard } from '../components/product/ProductCard';
 import { ProductGrid } from '../components/product/ProductGrid';
 import { ProgressiveImage } from '../components/common/ProgressiveImage';
-import { HeroBannerSkeleton, HeroBannerTileSkeleton, CategoryCardSkeleton } from '../components/common/SkeletonLoader';
+import { HeroBannerSkeleton, HeroBannerTileSkeleton, CategoryCardSkeleton, ProductCardSkeleton } from '../components/common/SkeletonLoader';
 
 interface HomePageProps {
   onNavigate: (route: string) => void;
@@ -154,23 +155,85 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const initialCategories = productService.getInstantCategories();
   const bannersReady = settingsService.hasLoadedBanners();
 
+  const pickNewArrivals = (products: Product[]) => {
+    const arrivals = products.filter((p) => p.newArrival);
+    return (arrivals.length > 0 ? arrivals : products).slice(0, 12);
+  };
+
+  const pickBestSellers = (products: Product[]) => {
+    const flagged = products.filter((p) => p.bestSeller);
+    const pool = flagged.length > 0 ? flagged : products;
+    return [...pool]
+      .sort((a, b) => (Number(b.salesCount) || 0) - (Number(a.salesCount) || 0))
+      .slice(0, 8);
+  };
+
   const [banners, setBanners] = useState<Banner[]>(() => settingsService.getInstantBanners(true));
   const [loadingBanners, setLoadingBanners] = useState(!bannersReady);
   const [categories, setCategories] = useState<Category[]>(() => (initialCategories || []).filter((c) => c.active));
   const [loadingCategories, setLoadingCategories] = useState(initialCategories === null);
-  const [newArrivals, setNewArrivals] = useState<Product[]>(() => {
-    if (!initialProducts) return [];
-    const arrivals = initialProducts.filter((p) => p.newArrival);
-    return arrivals.length > 0 ? arrivals.slice(0, 8) : initialProducts.slice(0, 8);
-  });
-  const [reviews, setReviews] = useState<Review[]>([]);
+  const [newArrivals, setNewArrivals] = useState<Product[]>(() =>
+    initialProducts ? pickNewArrivals(initialProducts) : []
+  );
+  const [bestSellers, setBestSellers] = useState<Product[]>(() =>
+    initialProducts ? pickBestSellers(initialProducts) : []
+  );
   const [loadingProducts, setLoadingProducts] = useState(initialProducts === null);
+
+  // Smooth touch & mouse-drag horizontal slider support for New Arrivals
+  const arrivalsSliderRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{ isDown: boolean; startX: number; scrollLeft: number; moved: boolean }>({
+    isDown: false,
+    startX: 0,
+    scrollLeft: 0,
+    moved: false,
+  });
+
+  const handleSliderMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = arrivalsSliderRef.current;
+    if (!el) return;
+    dragStateRef.current = {
+      isDown: true,
+      startX: e.pageX - el.offsetLeft,
+      scrollLeft: el.scrollLeft,
+      moved: false,
+    };
+  };
+
+  const handleSliderMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = arrivalsSliderRef.current;
+    const state = dragStateRef.current;
+    if (!el || !state.isDown) return;
+    const x = e.pageX - el.offsetLeft;
+    const delta = x - state.startX;
+    if (Math.abs(delta) > 6) {
+      state.moved = true;
+    }
+    if (state.moved) {
+      e.preventDefault();
+      el.scrollLeft = state.scrollLeft - delta * 1.15;
+    }
+  };
+
+  const handleSliderMouseUpOrLeave = () => {
+    dragStateRef.current.isDown = false;
+    setTimeout(() => {
+      dragStateRef.current.moved = false;
+    }, 50);
+  };
+
+  const handleSliderClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (dragStateRef.current.moved) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
 
   useEffect(() => {
     // Real-time products subscription
     const unsubProducts = productService.subscribeToActiveProducts((products) => {
-      const arrivals = products.filter((p) => p.newArrival);
-      setNewArrivals(arrivals.length > 0 ? arrivals.slice(0, 8) : products.slice(0, 8));
+      setNewArrivals(pickNewArrivals(products));
+      setBestSellers(pickBestSellers(products));
       setLoadingProducts(false);
     });
 
@@ -273,11 +336,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         <section className="max-w-[1660px] mx-auto px-4 sm:px-6 lg:px-8">
           {loadingCategories ? (
             <>
-              <div className="flex items-end justify-between mb-5 sm:mb-6">
-                <div className="space-y-2">
-                  <div className="h-3 w-32 skeleton-shimmer rounded-sm" />
-                  <div className="h-7 w-48 skeleton-shimmer rounded-sm" />
-                </div>
+              <div className="flex items-end justify-between pb-3 sm:pb-3.5 border-b border-neutral-200 mb-5 sm:mb-6">
+                <div className="h-7 w-48 skeleton-shimmer rounded-sm" />
                 <div className="h-4 w-16 skeleton-shimmer rounded-sm" />
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
@@ -293,15 +353,12 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.2 }}
                 transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
-                className="flex items-end justify-between mb-5 sm:mb-6"
+                className="flex items-end justify-between pb-3 sm:pb-3.5 border-b border-neutral-200 mb-5 sm:mb-6"
               >
-                <div>
-                  <p className="text-xs uppercase tracking-widest font-semibold text-neutral-400">Curated Collections</p>
-                  <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900 mt-1">Shop by Category</h2>
-                </div>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">Shop by Category</h2>
                 <button
                   onClick={() => onNavigate('/shop')}
-                  className="text-xs font-bold uppercase tracking-wider text-black hover:underline flex items-center gap-1 cursor-pointer group"
+                  className="text-xs font-bold uppercase tracking-wider text-black hover:underline flex items-center gap-1 cursor-pointer group shrink-0"
                 >
                   <span>View All</span>
                   <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
@@ -321,11 +378,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       {/* New Arrivals Section */}
       <section className="max-w-[1660px] mx-auto px-4 sm:px-6 lg:px-8">
         {loadingProducts ? (
-          <div className="flex items-end justify-between mb-5 sm:mb-6">
-            <div className="space-y-2">
-              <div className="h-3 w-36 skeleton-shimmer rounded-sm" />
-              <div className="h-7 w-44 skeleton-shimmer rounded-sm" />
-            </div>
+          <div className="flex items-end justify-between pb-3 sm:pb-3.5 border-b border-neutral-200 mb-5 sm:mb-6">
+            <div className="h-7 w-44 skeleton-shimmer rounded-sm" />
             <div className="h-4 w-20 skeleton-shimmer rounded-sm" />
           </div>
         ) : (
@@ -334,15 +388,12 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.2 }}
             transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
-            className="flex items-end justify-between mb-5 sm:mb-6"
+            className="flex items-end justify-between pb-3 sm:pb-3.5 border-b border-neutral-200 mb-5 sm:mb-6"
           >
-            <div>
-              <p className="text-xs uppercase tracking-widest font-semibold text-neutral-400">Fresh from the atelier</p>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900 mt-1">New Arrivals</h2>
-            </div>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">New Arrivals</h2>
             <button
               onClick={() => onNavigate('/shop?filter=new')}
-              className="text-xs font-bold uppercase tracking-wider text-black hover:underline flex items-center gap-1 cursor-pointer group"
+              className="text-xs font-bold uppercase tracking-wider text-black hover:underline flex items-center gap-1 cursor-pointer group shrink-0"
             >
               <span>See All New</span>
               <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
@@ -350,11 +401,75 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           </motion.div>
         )}
 
+        {loadingProducts ? (
+          <div className="flex gap-3 sm:gap-6 overflow-x-auto no-scrollbar pb-1">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="w-[46%] sm:w-[31%] lg:w-[23.8%] shrink-0">
+                <ProductCardSkeleton />
+              </div>
+            ))}
+          </div>
+        ) : newArrivals.length === 0 ? (
+          <ProductGrid
+            products={[]}
+            loading={false}
+            emptyTitle="New collection releasing soon"
+            emptyDescription="Our craftsmen are preparing the next drop. Check back shortly or browse our current catalog."
+            onNavigate={onNavigate}
+          />
+        ) : (
+          <div
+            ref={arrivalsSliderRef}
+            onMouseDown={handleSliderMouseDown}
+            onMouseMove={handleSliderMouseMove}
+            onMouseUp={handleSliderMouseUpOrLeave}
+            onMouseLeave={handleSliderMouseUpOrLeave}
+            onClickCapture={handleSliderClickCapture}
+            className="flex gap-3 sm:gap-6 overflow-x-auto no-scrollbar snap-x snap-mandatory touch-pan-x pb-1 cursor-grab active:cursor-grabbing select-none"
+          >
+            {newArrivals.map((product) => (
+              <div
+                key={product.id}
+                className="w-[46%] sm:w-[31%] lg:w-[23.8%] shrink-0 snap-start"
+              >
+                <ProductCard product={product} onNavigate={onNavigate} />
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Best Sellers Section */}
+      <section className="max-w-[1660px] mx-auto px-4 sm:px-6 lg:px-8">
+        {loadingProducts ? (
+          <div className="flex items-end justify-between pb-3 sm:pb-3.5 border-b border-neutral-200 mb-5 sm:mb-6">
+            <div className="h-7 w-40 skeleton-shimmer rounded-sm" />
+            <div className="h-4 w-16 skeleton-shimmer rounded-sm" />
+          </div>
+        ) : (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
+            className="flex items-end justify-between pb-3 sm:pb-3.5 border-b border-neutral-200 mb-5 sm:mb-6"
+          >
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">Best Sellers</h2>
+            <button
+              onClick={() => onNavigate('/shop?filter=best')}
+              className="text-xs font-bold uppercase tracking-wider text-black hover:underline flex items-center gap-1 cursor-pointer group shrink-0"
+            >
+              <span>View All</span>
+              <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+            </button>
+          </motion.div>
+        )}
+
         <ProductGrid
-          products={newArrivals}
+          products={bestSellers}
           loading={loadingProducts}
-          emptyTitle="New collection releasing soon"
-          emptyDescription="Our craftsmen are preparing the next drop. Check back shortly or browse our current catalog."
+          emptyTitle="Top picks curating soon"
+          emptyDescription="Our most-loved menswear essentials will appear here shortly."
           onNavigate={onNavigate}
         />
       </section>

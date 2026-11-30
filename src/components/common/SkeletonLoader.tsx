@@ -30,7 +30,7 @@ export const CategoryCardSkeleton: React.FC = () => {
   return (
     <div
       aria-hidden="true"
-      className="relative aspect-[4/5] rounded-xl overflow-hidden border border-neutral-200/70 skeleton-shimmer select-none"
+      className="relative aspect-[3/4] rounded-xl overflow-hidden border border-neutral-200/70 skeleton-shimmer select-none"
     >
       <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 space-y-2 bg-gradient-to-t from-black/15 via-black/5 to-transparent">
         <div className="h-4 w-2/3 rounded-sm bg-black/15" />
@@ -42,16 +42,14 @@ export const CategoryCardSkeleton: React.FC = () => {
 
 export const ProductCardSkeleton: React.FC = () => {
   return (
-    <div
-      aria-hidden="true"
-      className="relative aspect-[4/5] rounded-xl overflow-hidden border border-neutral-200/70 skeleton-shimmer select-none"
-    >
-      <div className="absolute inset-x-0 bottom-0 p-3 sm:p-4 space-y-2 bg-gradient-to-t from-black/15 via-black/5 to-transparent">
+    <div aria-hidden="true" className="flex flex-col select-none">
+      <div className="aspect-[9/10] w-full rounded-xl overflow-hidden border border-neutral-200/70 skeleton-shimmer" />
+      <div className="pt-2 sm:pt-2.5 px-0.5 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="h-3.5 w-2/3 rounded-sm bg-black/15" />
-          <div className="h-2.5 w-10 rounded-sm bg-black/10" />
+          <div className="h-3.5 w-2/3 rounded-sm skeleton-shimmer" />
+          <div className="h-2.5 w-10 rounded-sm skeleton-shimmer" />
         </div>
-        <div className="h-3.5 w-1/2 rounded-sm bg-black/15" />
+        <div className="h-3.5 w-1/2 rounded-sm skeleton-shimmer" />
       </div>
     </div>
   );

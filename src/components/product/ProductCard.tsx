@@ -38,7 +38,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         if (!cardReady) return;
         onNavigate(`/product/${getProductUrlSlug(product)}`);
       }}
-      className={`group relative aspect-[4/5] bg-neutral-100 rounded-xl overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-1 transition-all duration-300 select-none ${
+      className={`group relative flex flex-col select-none ${
         cardReady ? 'cursor-pointer' : 'cursor-default'
       }`}
     >
@@ -50,67 +50,70 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
       <div
         aria-hidden={!cardReady}
-        className={`relative w-full h-full transition-opacity duration-300 ${
+        className={`flex flex-col w-full transition-opacity duration-300 ${
           cardReady ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
-        <ProgressiveImage
-          src={primaryImage}
-          alt={product.name}
-          decoding="async"
-          onReadyChange={setCardReady}
-          wrapperClassName="relative w-full h-full overflow-hidden bg-neutral-100"
-          className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 ease-out will-change-transform"
-        />
+        {/* Standalone 9:10 Image Frame (slightly taller than square, compact above unboxed text) */}
+        <div className="relative aspect-[9/10] w-full rounded-xl overflow-hidden bg-neutral-100 shadow-xs group-hover:shadow-lg transition-shadow duration-300">
+          <ProgressiveImage
+            src={primaryImage}
+            alt={product.name}
+            decoding="async"
+            onReadyChange={setCardReady}
+            wrapperClassName="relative w-full h-full overflow-hidden bg-neutral-100"
+            className="w-full h-full object-cover object-[50%_20%] group-hover:scale-105 transition-transform duration-500 ease-out will-change-transform"
+          />
 
-        {/* Out of stock badge */}
-        {isOutOfStock && (
-          <div className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-3.5 z-20">
-            <span className="bg-black/85 backdrop-blur-xs text-white text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-sm tracking-wider uppercase">
-              Sold Out
-            </span>
-          </div>
-        )}
+          {/* Out of stock badge */}
+          {isOutOfStock && (
+            <div className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-3.5 z-20">
+              <span className="bg-black/85 backdrop-blur-xs text-white text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-sm tracking-wider uppercase">
+                Sold Out
+              </span>
+            </div>
+          )}
 
-        {/* Quick View Button on hover top-right */}
-        {onQuickView && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onQuickView(product);
-            }}
-            title="Quick view"
-            aria-label="Quick view"
-            className="absolute top-2.5 right-2.5 sm:top-3.5 sm:right-3.5 w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-white/90 text-neutral-900 hover:bg-black hover:text-white border border-white/40 flex items-center justify-center opacity-0 -translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 shadow-sm cursor-pointer z-20"
-          >
-            <Eye className="w-4 h-4" />
-          </button>
-        )}
+          {/* Quick View Button on hover top-right */}
+          {onQuickView && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onQuickView(product);
+              }}
+              title="Quick view"
+              aria-label="Quick view"
+              className="absolute top-2.5 right-2.5 sm:top-3.5 sm:right-3.5 w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-white/90 text-neutral-900 hover:bg-black hover:text-white border border-white/40 flex items-center justify-center opacity-0 -translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 shadow-sm cursor-pointer z-20"
+            >
+              <Eye className="w-4 h-4" />
+            </button>
+          )}
+        </div>
 
-        {/* Silky bottom-only shadow overlay matching reference (transparent upper ~72%, soft wash at bottom edge) */}
-        <div className="absolute inset-x-0 bottom-0 z-10 pt-10 sm:pt-16 pb-2.5 px-3 sm:pb-4 sm:px-4 bg-[linear-gradient(to_top,rgba(0,0,0,0.48)_0%,rgba(0,0,0,0.16)_52%,rgba(0,0,0,0)_100%)] flex flex-col justify-end text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]">
-          {/* Row 1: Title on Left, SKU Code on Right */}
-          <div className="flex items-baseline justify-between gap-1.5">
-            <h4 className="text-[11px] sm:text-sm font-bold uppercase tracking-wide sm:tracking-wider text-white truncate flex-1">
+        {/* Unboxed Title & Price directly below the image */}
+        <div className="pt-2.5 sm:pt-3 px-0.5">
+          {/* Row 1: Uppercase Title on Left, SKU Code on Right */}
+          <div className="flex items-baseline justify-between gap-1 sm:gap-1.5">
+            <h4 className="text-[10.5px] sm:text-sm font-bold uppercase tracking-[-0.025em] sm:tracking-wide text-neutral-900 truncate flex-1">
               {product.name}
             </h4>
-            <span className="text-[9.5px] sm:text-[11px] font-medium lining-nums tabular-nums text-white/90 shrink-0 whitespace-nowrap tracking-wide">
+            <span className="text-[8.5px] sm:text-[11px] font-medium lining-nums tabular-nums text-neutral-500 shrink-0 whitespace-nowrap tracking-normal sm:tracking-wide">
               {displaySku}
             </span>
           </div>
 
           {/* Row 2: Single-line BDT Price Row */}
           <div className="flex items-baseline flex-nowrap gap-1.5 sm:gap-2 mt-0.5 lining-nums tabular-nums whitespace-nowrap overflow-hidden">
-            <span className="text-[11px] sm:text-sm font-bold text-white shrink-0">
+            <span className="text-xs sm:text-sm font-bold text-neutral-950 shrink-0">
               BDT {currentPrice.toLocaleString('en-BD')}
             </span>
 
             {isSale && (
               <>
-                <span className="text-[9.5px] sm:text-xs text-white/80 line-through font-normal shrink-0">
+                <span className="text-[10px] sm:text-xs text-neutral-500 line-through font-normal shrink-0">
                   BDT {regularPrice.toLocaleString('en-BD')}
                 </span>
-                <span className="text-[9.5px] sm:text-xs font-bold text-red-400 shrink-0">
+                <span className="text-[10px] sm:text-xs font-bold text-red-600 shrink-0">
                   -{discountPercent}%
                 </span>
               </>

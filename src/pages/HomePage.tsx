@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Product, Category, Banner } from '../types';
@@ -6,6 +6,7 @@ import { productService } from '../services/productService';
 import { settingsService } from '../services/settingsService';
 import { ProductCard } from '../components/product/ProductCard';
 import { ProductGrid } from '../components/product/ProductGrid';
+import { ShowcaseCarousel } from '../components/home/ShowcaseCarousel';
 import { ProgressiveImage } from '../components/common/ProgressiveImage';
 import { HeroBannerSkeleton, HeroBannerTileSkeleton, CategoryCardSkeleton, ProductCardSkeleton } from '../components/common/SkeletonLoader';
 
@@ -111,7 +112,7 @@ const CategoryTile: React.FC<{ cat: Category; onNavigate: (route: string) => voi
         if (!ready) return;
         onNavigate(`/category/${cat.slug || cat.id}`);
       }}
-      className={`group relative aspect-[3/4] bg-neutral-100 rounded-xl overflow-hidden shadow-xs transition-shadow duration-300 ${
+      className={`group relative aspect-[4/5] bg-neutral-100 rounded-xl overflow-hidden shadow-xs transition-shadow duration-300 ${
         ready ? 'cursor-pointer hover:shadow-xl' : 'cursor-default'
       }`}
     >
@@ -138,9 +139,9 @@ const CategoryTile: React.FC<{ cat: Category; onNavigate: (route: string) => voi
             </div>
           }
         />
-        <div className="absolute inset-0 z-10 bg-gradient-to-t from-black/80 via-black/15 to-transparent flex flex-col justify-end p-5 text-white">
+        <div className="absolute inset-x-0 bottom-0 z-10 pt-14 sm:pt-20 pb-3.5 px-4 sm:pb-5 sm:px-5 bg-[linear-gradient(to_top,rgba(0,0,0,0.48)_0%,rgba(0,0,0,0.16)_52%,rgba(0,0,0,0)_100%)] flex flex-col justify-end text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]">
           <h3 className="text-sm sm:text-base font-bold uppercase tracking-wider">{cat.name}</h3>
-          <p className="text-[11px] text-neutral-300 flex items-center gap-1 mt-0.5 group-hover:translate-x-1 transition-transform">
+          <p className="text-[11px] text-white/85 flex items-center gap-1 mt-0.5 group-hover:translate-x-1 transition-transform">
             <span>Explore Products</span>
             <ChevronRight className="w-3 h-3" />
           </p>
@@ -179,55 +180,6 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
     initialProducts ? pickBestSellers(initialProducts) : []
   );
   const [loadingProducts, setLoadingProducts] = useState(initialProducts === null);
-
-  // Smooth touch & mouse-drag horizontal slider support for New Arrivals
-  const arrivalsSliderRef = useRef<HTMLDivElement | null>(null);
-  const dragStateRef = useRef<{ isDown: boolean; startX: number; scrollLeft: number; moved: boolean }>({
-    isDown: false,
-    startX: 0,
-    scrollLeft: 0,
-    moved: false,
-  });
-
-  const handleSliderMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    const el = arrivalsSliderRef.current;
-    if (!el) return;
-    dragStateRef.current = {
-      isDown: true,
-      startX: e.pageX - el.offsetLeft,
-      scrollLeft: el.scrollLeft,
-      moved: false,
-    };
-  };
-
-  const handleSliderMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const el = arrivalsSliderRef.current;
-    const state = dragStateRef.current;
-    if (!el || !state.isDown) return;
-    const x = e.pageX - el.offsetLeft;
-    const delta = x - state.startX;
-    if (Math.abs(delta) > 6) {
-      state.moved = true;
-    }
-    if (state.moved) {
-      e.preventDefault();
-      el.scrollLeft = state.scrollLeft - delta * 1.15;
-    }
-  };
-
-  const handleSliderMouseUpOrLeave = () => {
-    dragStateRef.current.isDown = false;
-    setTimeout(() => {
-      dragStateRef.current.moved = false;
-    }, 50);
-  };
-
-  const handleSliderClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (dragStateRef.current.moved) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
 
   useEffect(() => {
     // Real-time products subscription
@@ -340,11 +292,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 <div className="h-7 w-48 skeleton-shimmer rounded-sm" />
                 <div className="h-4 w-16 skeleton-shimmer rounded-sm" />
               </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
+              <ShowcaseCarousel ariaLabel="Categories">
                 {Array.from({ length: 4 }).map((_, i) => (
                   <CategoryCardSkeleton key={i} />
                 ))}
-              </div>
+              </ShowcaseCarousel>
             </>
           ) : (
             <>
@@ -365,11 +317,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 </button>
               </motion.div>
 
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
+              <ShowcaseCarousel ariaLabel="Shop by Category">
                 {categories.map((cat, idx) => (
                   <CategoryTile key={cat.id} cat={cat} onNavigate={onNavigate} index={idx} />
                 ))}
-              </div>
+              </ShowcaseCarousel>
             </>
           )}
         </section>
@@ -402,16 +354,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         )}
 
         {loadingProducts ? (
-          <div className="flex gap-4 sm:gap-6 overflow-x-auto no-scrollbar pb-1">
+          <ShowcaseCarousel ariaLabel="New Arrivals">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div
-                key={i}
-                className="w-[calc((100%-16px)/2)] sm:w-[calc((100%-24px)/2)] md:w-[calc((100%-72px)/4)] shrink-0"
-              >
-                <ProductCardSkeleton />
-              </div>
+              <ProductCardSkeleton key={i} />
             ))}
-          </div>
+          </ShowcaseCarousel>
         ) : newArrivals.length === 0 ? (
           <ProductGrid
             products={[]}
@@ -421,24 +368,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             onNavigate={onNavigate}
           />
         ) : (
-          <div
-            ref={arrivalsSliderRef}
-            onMouseDown={handleSliderMouseDown}
-            onMouseMove={handleSliderMouseMove}
-            onMouseUp={handleSliderMouseUpOrLeave}
-            onMouseLeave={handleSliderMouseUpOrLeave}
-            onClickCapture={handleSliderClickCapture}
-            className="flex gap-4 sm:gap-6 overflow-x-auto no-scrollbar snap-x snap-mandatory touch-pan-x pt-1.5 pb-2 cursor-grab active:cursor-grabbing select-none"
-          >
+          <ShowcaseCarousel ariaLabel="New Arrivals">
             {newArrivals.map((product) => (
-              <div
-                key={product.id}
-                className="w-[calc((100%-16px)/2)] sm:w-[calc((100%-24px)/2)] md:w-[calc((100%-72px)/4)] shrink-0 snap-start"
-              >
-                <ProductCard product={product} onNavigate={onNavigate} />
-              </div>
+              <ProductCard key={product.id} product={product} onNavigate={onNavigate} />
             ))}
-          </div>
+          </ShowcaseCarousel>
         )}
       </section>
 
@@ -468,13 +402,27 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           </motion.div>
         )}
 
-        <ProductGrid
-          products={bestSellers}
-          loading={loadingProducts}
-          emptyTitle="Top picks curating soon"
-          emptyDescription="Our most-loved menswear essentials will appear here shortly."
-          onNavigate={onNavigate}
-        />
+        {loadingProducts ? (
+          <ShowcaseCarousel ariaLabel="Best Selling">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <ProductCardSkeleton key={i} />
+            ))}
+          </ShowcaseCarousel>
+        ) : bestSellers.length === 0 ? (
+          <ProductGrid
+            products={[]}
+            loading={false}
+            emptyTitle="Top picks curating soon"
+            emptyDescription="Our most-loved menswear essentials will appear here shortly."
+            onNavigate={onNavigate}
+          />
+        ) : (
+          <ShowcaseCarousel ariaLabel="Best Selling">
+            {bestSellers.map((product) => (
+              <ProductCard key={product.id} product={product} onNavigate={onNavigate} />
+            ))}
+          </ShowcaseCarousel>
+        )}
       </section>
 
     </div>

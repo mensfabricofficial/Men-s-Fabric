@@ -38,7 +38,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         if (!cardReady) return;
         onNavigate(`/product/${getProductUrlSlug(product)}`);
       }}
-      className={`group relative aspect-[3/4] bg-[#0d0d0f] rounded-xl overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-1 transition-all duration-300 select-none ${
+      className={`group relative aspect-[4/5] bg-neutral-100 rounded-xl overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-1 transition-all duration-300 select-none ${
         cardReady ? 'cursor-pointer' : 'cursor-default'
       }`}
     >
@@ -54,17 +54,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           cardReady ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
-        {/* Top 4:5 image container — keeps full shirt un-zoomed & slightly lifted above bottom edge */}
-        <div className="relative w-full aspect-[4/5] overflow-hidden bg-neutral-100">
-          <ProgressiveImage
-            src={primaryImage}
-            alt={product.name}
-            decoding="async"
-            onReadyChange={setCardReady}
-            wrapperClassName="relative w-full h-full overflow-hidden bg-neutral-100"
-            className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105 will-change-transform"
-          />
-        </div>
+        <ProgressiveImage
+          src={primaryImage}
+          alt={product.name}
+          decoding="async"
+          onReadyChange={setCardReady}
+          wrapperClassName="relative w-full h-full overflow-hidden bg-neutral-100"
+          className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 ease-out will-change-transform"
+        />
 
         {/* Out of stock badge */}
         {isOutOfStock && (
@@ -90,27 +87,27 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </button>
         )}
 
-        {/* Bottom Vignette Overlay — blends seamlessly over bottom edge */}
-        <div className="absolute inset-0 z-10 bg-gradient-to-t from-[#0d0d0f] via-[#0d0d0f]/70 via-18% to-transparent flex flex-col justify-end p-2.5 sm:p-4 text-neutral-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)]">
+        {/* Silky bottom-only shadow overlay matching reference (transparent upper ~72%, soft wash at bottom edge) */}
+        <div className="absolute inset-x-0 bottom-0 z-10 pt-10 sm:pt-16 pb-2.5 px-3 sm:pb-4 sm:px-4 bg-[linear-gradient(to_top,rgba(0,0,0,0.48)_0%,rgba(0,0,0,0.16)_52%,rgba(0,0,0,0)_100%)] flex flex-col justify-end text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]">
           {/* Row 1: Title on Left, SKU Code on Right */}
           <div className="flex items-baseline justify-between gap-1.5">
-            <h4 className="text-[11px] sm:text-sm font-bold uppercase tracking-wide sm:tracking-wider text-neutral-50 truncate flex-1">
+            <h4 className="text-[11px] sm:text-sm font-bold uppercase tracking-wide sm:tracking-wider text-white truncate flex-1">
               {product.name}
             </h4>
-            <span className="text-[9.5px] sm:text-[11px] font-medium lining-nums tabular-nums text-neutral-200/90 shrink-0 whitespace-nowrap tracking-wide">
+            <span className="text-[9.5px] sm:text-[11px] font-medium lining-nums tabular-nums text-white/90 shrink-0 whitespace-nowrap tracking-wide">
               {displaySku}
             </span>
           </div>
 
-          {/* Row 2: Single-line BDT Price Row (no color dot crowding discount) */}
-          <div className="flex items-baseline flex-nowrap gap-1.5 sm:gap-2 mt-1 lining-nums tabular-nums whitespace-nowrap overflow-hidden">
-            <span className="text-[11px] sm:text-sm font-bold text-neutral-50 shrink-0">
+          {/* Row 2: Single-line BDT Price Row */}
+          <div className="flex items-baseline flex-nowrap gap-1.5 sm:gap-2 mt-0.5 lining-nums tabular-nums whitespace-nowrap overflow-hidden">
+            <span className="text-[11px] sm:text-sm font-bold text-white shrink-0">
               BDT {currentPrice.toLocaleString('en-BD')}
             </span>
 
             {isSale && (
               <>
-                <span className="text-[9.5px] sm:text-xs text-neutral-300/80 line-through font-normal shrink-0">
+                <span className="text-[9.5px] sm:text-xs text-white/80 line-through font-normal shrink-0">
                   BDT {regularPrice.toLocaleString('en-BD')}
                 </span>
                 <span className="text-[9.5px] sm:text-xs font-bold text-red-400 shrink-0">

@@ -6,11 +6,9 @@ import {
   Search, 
   Menu, 
   X, 
-  ChevronDown,
   ShieldCheck,
   Package,
-  LogOut,
-  SlidersHorizontal
+  LogOut
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useCart } from '../../context/CartContext';
@@ -41,7 +39,6 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
   const initialSettings = settingsService.getInstantSettings() || defaultSettings;
   const [announcement, setAnnouncement] = useState(() => initialSettings.announcementText || 'Welcome to Selvee — Save 5% on online payment!');
   const [announcementActive, setAnnouncementActive] = useState(() => initialSettings.announcementActive !== false);
-  const [categoriesDropdownOpen, setCategoriesDropdownOpen] = useState(false);
 
   useEffect(() => {
     const unsubCategories = productService.subscribeToCategories((cats) => {
@@ -89,6 +86,8 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
     { label: 'About', href: '/about' },
   ];
 
+  const desktopNavLinks = navLinks.filter((link) => link.label !== 'Best Selling');
+
   return (
     <>
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-neutral-200 shadow-xs">
@@ -132,7 +131,7 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
 
             {/* Desktop Navigation */}
             <nav className="hidden lg:flex items-center space-x-7">
-              {navLinks.map((link) => {
+              {desktopNavLinks.map((link) => {
                 const isActive = currentRoute === link.href;
                 return (
                   <button
@@ -153,48 +152,6 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
                   </button>
                 );
               })}
-
-              {/* Categories Dropdown */}
-              {categories.length > 0 && (
-                <div 
-                  className="relative"
-                  onMouseEnter={() => setCategoriesDropdownOpen(true)}
-                  onMouseLeave={() => setCategoriesDropdownOpen(false)}
-                >
-                  <button
-                    onClick={() => onNavigate('/shop')}
-                    className="flex items-center gap-1 text-xs uppercase tracking-wider font-semibold text-neutral-600 hover:text-black cursor-pointer py-2"
-                  >
-                    <span>Categories</span>
-                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${categoriesDropdownOpen ? 'rotate-180' : ''}`} />
-                  </button>
-
-                  <AnimatePresence>
-                    {categoriesDropdownOpen && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 8, scale: 0.97 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 6, scale: 0.97 }}
-                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                        className="absolute top-full left-0 w-52 bg-white border border-neutral-200 rounded-lg shadow-xl py-2 z-50 origin-top-left"
-                      >
-                        {categories.map((cat) => (
-                          <button
-                            key={cat.id}
-                            onClick={() => {
-                              onNavigate(`/category/${cat.slug || cat.id}`);
-                              setCategoriesDropdownOpen(false);
-                            }}
-                            className="w-full text-left px-4 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-100 hover:text-black hover:pl-5 transition-all cursor-pointer flex items-center justify-between"
-                          >
-                            <span>{cat.name}</span>
-                          </button>
-                        ))}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              )}
             </nav>
 
             {/* Header Action Icons */}

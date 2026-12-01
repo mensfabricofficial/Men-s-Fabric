@@ -241,7 +241,23 @@ export const productService = {
   },
 
   getInstantCategories(): Category[] | null {
-    return liveCategories;
+    if (liveCategories !== null) return liveCategories;
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem(LOCAL_CATEGORIES_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            parsed.sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0));
+            liveCategories = parsed;
+            return parsed;
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return null;
   },
 
   getInstantProductById(idOrSlug: string): Product | null {
@@ -447,13 +463,14 @@ export const productService = {
   ensureSharedCategoriesListener() {
     if (sharedCategoriesUnsub) return;
     try {
-      const q = query(collection(db, 'categories'), orderBy('sortOrder', 'asc'));
+      const q = collection(db, 'categories');
       if (liveCategories === null) {
         getDocs(q)
           .then((snap) => {
             if (liveCategories !== null) return;
             const list: Category[] = [];
             snap.forEach((d) => list.push({ id: d.id, ...d.data() } as Category));
+            list.sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0));
             liveCategories = list;
             safeSetLocalStorage(LOCAL_CATEGORIES_KEY, list, {
               stripInlineData: true,
@@ -468,6 +485,7 @@ export const productService = {
         (snap) => {
           const list: Category[] = [];
           snap.forEach((d) => list.push({ id: d.id, ...d.data() } as Category));
+          list.sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0));
           liveCategories = list;
           safeSetLocalStorage(LOCAL_CATEGORIES_KEY, list, {
             stripInlineData: true,

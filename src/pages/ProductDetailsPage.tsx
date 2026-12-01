@@ -379,7 +379,7 @@ export const ProductDetailsPage: React.FC<ProductDetailsPageProps> = ({
               <span className="text-neutral-500 truncate">{product.name}</span>
             </div>
 
-            <h1 className="font-sans text-2xl sm:text-3xl font-semibold text-neutral-900 leading-snug tracking-tight">
+            <h1 className="font-heading text-xl sm:text-2xl font-bold uppercase tracking-[-0.01em] text-neutral-900 leading-snug">
               {product.name}
             </h1>
 

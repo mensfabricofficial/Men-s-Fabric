@@ -94,7 +94,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <div className="pt-2.5 sm:pt-3 px-0.5">
           {/* Row 1: Uppercase Title on Left, SKU Code on Right */}
           <div className="flex items-baseline justify-between gap-1 sm:gap-1.5">
-            <h4 className="text-[10.5px] sm:text-sm font-bold uppercase tracking-[-0.025em] sm:tracking-wide text-neutral-900 truncate flex-1">
+            <h4 className="text-[10.5px] sm:text-[15px] font-bold uppercase tracking-[-0.025em] sm:tracking-[-0.01em] text-neutral-900 truncate flex-1">
               {product.name}
             </h4>
             <span className="text-[8.5px] sm:text-[11px] font-medium lining-nums tabular-nums text-neutral-500 shrink-0 whitespace-nowrap tracking-normal sm:tracking-wide">
@@ -104,16 +104,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
           {/* Row 2: Single-line BDT Price Row */}
           <div className="flex items-baseline flex-nowrap gap-1.5 sm:gap-2 mt-0.5 lining-nums tabular-nums whitespace-nowrap overflow-hidden">
-            <span className="text-xs sm:text-sm font-bold text-neutral-950 shrink-0">
+            <span className="text-[12.5px] sm:text-[15px] font-bold text-neutral-950 shrink-0">
               BDT {currentPrice.toLocaleString('en-BD')}
             </span>
 
             {isSale && (
               <>
-                <span className="text-[10px] sm:text-xs text-neutral-500 line-through font-normal shrink-0">
+                <span className="text-[10.5px] sm:text-[13px] text-neutral-500 line-through font-normal shrink-0">
                   BDT {regularPrice.toLocaleString('en-BD')}
                 </span>
-                <span className="text-[10px] sm:text-xs font-bold text-red-600 shrink-0">
+                <span className="text-[10.5px] sm:text-[13px] font-bold text-red-600 shrink-0">
                   -{discountPercent}%
                 </span>
               </>

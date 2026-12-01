@@ -24,6 +24,7 @@ export interface Product {
   shortDescription?: string;
   category: string;
   categoryName?: string;
+  categoryIds?: string[];
   subcategory?: string;
   brand?: string;
   supplierId?: string;

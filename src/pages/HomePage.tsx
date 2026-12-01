@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { motion } from 'motion/react';
-import { Product, Category, Banner } from '../types';
+import { Product, Banner } from '../types';
 import { productService } from '../services/productService';
 import { settingsService } from '../services/settingsService';
 import { ProductGrid } from '../components/product/ProductGrid';
 import { ProgressiveImage } from '../components/common/ProgressiveImage';
-import { HeroBannerSkeleton, HeroBannerTileSkeleton, CategoryCardSkeleton, ProductCardSkeleton } from '../components/common/SkeletonLoader';
+import { HeroBannerSkeleton, HeroBannerTileSkeleton, ProductCardSkeleton } from '../components/common/SkeletonLoader';
 
 interface HomePageProps {
   onNavigate: (route: string) => void;
@@ -91,69 +91,8 @@ const HeroBannerTile: React.FC<{ banner: Banner; onNavigate: (route: string) => 
   );
 };
 
-const CategoryTile: React.FC<{ cat: Category; onNavigate: (route: string) => void; index?: number }> = ({
-  cat,
-  onNavigate,
-  index = 0,
-}) => {
-  const hasImage = Boolean(cat.image && cat.image.trim());
-  const [ready, setReady] = useState(!hasImage);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 18 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.12 }}
-      transition={{ duration: 0.38, delay: Math.min(index, 7) * 0.06, ease: [0.16, 1, 0.3, 1] }}
-      whileHover={ready ? { y: -4 } : undefined}
-      onClick={() => {
-        if (!ready) return;
-        onNavigate(`/category/${cat.slug || cat.id}`);
-      }}
-      className={`group relative aspect-[3/4] bg-neutral-100 rounded-xl overflow-hidden shadow-xs transition-shadow duration-300 ${
-        ready ? 'cursor-pointer hover:shadow-xl' : 'cursor-default'
-      }`}
-    >
-      {!ready && (
-        <div className="absolute inset-0 z-20">
-          <CategoryCardSkeleton />
-        </div>
-      )}
-      <div
-        className={`w-full h-full transition-opacity duration-300 ${
-          ready ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
-      >
-        <ProgressiveImage
-          src={cat.image}
-          alt={cat.name}
-          decoding="async"
-          onReadyChange={setReady}
-          wrapperClassName="relative w-full h-full overflow-hidden bg-neutral-100"
-          className="w-full h-full object-cover object-center group-hover:scale-105 transition-all duration-500 will-change-transform"
-          emptyFallback={
-            <div className="w-full h-full flex items-center justify-center bg-neutral-900 text-white p-6 text-center">
-              <span className="text-sm font-bold uppercase tracking-wider">{cat.name}</span>
-            </div>
-          }
-        />
-        <div className="absolute inset-x-0 bottom-0 z-10 pt-16 sm:pt-24 pb-3.5 px-3.5 sm:pb-5 sm:px-5 bg-gradient-to-t from-black/75 via-black/30 to-transparent flex flex-col justify-end text-white">
-          <h3 className="text-sm sm:text-base lg:text-lg font-bold uppercase tracking-wide sm:tracking-wider whitespace-nowrap truncate">
-            {cat.name}
-          </h3>
-          <p className="text-[11px] sm:text-xs text-white/85 flex items-center gap-1 mt-0.5 whitespace-nowrap group-hover:translate-x-1 transition-transform">
-            <span>Explore Products</span>
-            <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-          </p>
-        </div>
-      </div>
-    </motion.div>
-  );
-};
-
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const initialProducts = productService.getInstantActiveProducts();
-  const initialCategories = productService.getInstantCategories();
   const bannersReady = settingsService.hasLoadedBanners();
 
   const pickNewArrivals = (products: Product[]) => {
@@ -161,23 +100,10 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
     return (arrivals.length > 0 ? arrivals : products).slice(0, 12);
   };
 
-  const pickBestSellers = (products: Product[]) => {
-    const flagged = products.filter((p) => p.bestSeller);
-    const pool = flagged.length > 0 ? flagged : products;
-    return [...pool]
-      .sort((a, b) => (Number(b.salesCount) || 0) - (Number(a.salesCount) || 0))
-      .slice(0, 8);
-  };
-
   const [banners, setBanners] = useState<Banner[]>(() => settingsService.getInstantBanners(true));
   const [loadingBanners, setLoadingBanners] = useState(!bannersReady);
-  const [categories, setCategories] = useState<Category[]>(() => (initialCategories || []).filter((c) => c.active));
-  const [loadingCategories, setLoadingCategories] = useState(initialCategories === null);
   const [newArrivals, setNewArrivals] = useState<Product[]>(() =>
     initialProducts ? pickNewArrivals(initialProducts) : []
-  );
-  const [bestSellers, setBestSellers] = useState<Product[]>(() =>
-    initialProducts ? pickBestSellers(initialProducts) : []
   );
   const [loadingProducts, setLoadingProducts] = useState(initialProducts === null);
 
@@ -185,14 +111,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
     // Real-time products subscription
     const unsubProducts = productService.subscribeToActiveProducts((products) => {
       setNewArrivals(pickNewArrivals(products));
-      setBestSellers(pickBestSellers(products));
       setLoadingProducts(false);
-    });
-
-    // Real-time categories subscription
-    const unsubCategories = productService.subscribeToCategories((cats) => {
-      setCategories(cats.filter((c) => c.active));
-      setLoadingCategories(false);
     });
 
     // Real-time banners subscription
@@ -203,7 +122,6 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
     return () => {
       unsubProducts();
-      unsubCategories();
       unsubBanners();
     };
   }, []);
@@ -211,10 +129,10 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const heroBanners = banners.slice(0, 2);
 
   return (
-    <div className="space-y-7 sm:space-y-10 pb-10 sm:pb-14">
+    <div className="space-y-5 sm:space-y-7 pb-8 sm:pb-12">
       
       {/* Banner Section — 2 compact cards side-by-side on desktop, stacked same 3:2 size on mobile */}
-      <section className="max-w-[1660px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6">
+      <section className="max-w-[1660px] mx-auto px-4 sm:px-6 lg:px-8 pt-3.5 sm:pt-5">
         {loadingBanners ? (
           <HeroBannerSkeleton />
         ) : heroBanners.length >= 2 ? (
@@ -283,76 +201,16 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         )}
       </section>
 
-      {/* Featured Categories */}
-      {(loadingCategories || categories.length > 0) && (
-        <section className="max-w-[1660px] mx-auto px-4 sm:px-6 lg:px-8">
-          {loadingCategories ? (
-            <>
-              <div className="flex items-end justify-between pb-3 sm:pb-3.5 border-b border-neutral-200 mb-5 sm:mb-6">
-                <div className="h-7 w-48 skeleton-shimmer rounded-sm" />
-                <div className="h-4 w-16 skeleton-shimmer rounded-sm" />
-              </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <CategoryCardSkeleton key={i} />
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <motion.div
-                initial={{ opacity: 0, y: 12 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.2 }}
-                transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
-                className="flex items-end justify-between pb-3 sm:pb-3.5 border-b border-neutral-200 mb-5 sm:mb-6"
-              >
-                <div>
-                  <p className="text-[10px] sm:text-xs font-medium tracking-[0.2em] uppercase text-neutral-400 mb-0.5">
-                    Curated Collections
-                  </p>
-                  <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">Shop by Category</h2>
-                </div>
-                <button
-                  onClick={() => onNavigate('/shop')}
-                  className="text-xs font-bold uppercase tracking-wider text-black hover:underline flex items-center gap-1 cursor-pointer group shrink-0"
-                >
-                  <span>View All</span>
-                  <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
-                </button>
-              </motion.div>
-
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
-                {categories.map((cat, idx) => (
-                  <CategoryTile key={cat.id} cat={cat} onNavigate={onNavigate} index={idx} />
-                ))}
-              </div>
-            </>
-          )}
-        </section>
-      )}
-
       {/* New Arrivals Section */}
       <section className="max-w-[1660px] mx-auto px-4 sm:px-6 lg:px-8">
         {loadingProducts ? (
-          <div className="flex items-end justify-between pb-3 sm:pb-3.5 border-b border-neutral-200 mb-5 sm:mb-6">
+          <div className="flex items-end justify-between pb-2.5 sm:pb-3 border-b border-neutral-200 mb-3.5 sm:mb-4">
             <div className="h-7 w-44 skeleton-shimmer rounded-sm" />
             <div className="h-4 w-20 skeleton-shimmer rounded-sm" />
           </div>
         ) : (
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.2 }}
-            transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
-            className="flex items-end justify-between pb-3 sm:pb-3.5 border-b border-neutral-200 mb-5 sm:mb-6"
-          >
-            <div>
-              <p className="text-[10px] sm:text-xs font-medium tracking-[0.2em] uppercase text-neutral-400 mb-0.5">
-                Fresh From The Atelier
-              </p>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">New Arrivals</h2>
-            </div>
+          <div className="flex items-end justify-between pb-2.5 sm:pb-3 border-b border-neutral-200 mb-3.5 sm:mb-4">
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">New Arrivals</h2>
             <button
               onClick={() => onNavigate('/shop?filter=new')}
               className="text-xs font-bold uppercase tracking-wider text-black hover:underline flex items-center gap-1 cursor-pointer group shrink-0"
@@ -360,7 +218,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               <span>See All New</span>
               <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
             </button>
-          </motion.div>
+          </div>
         )}
 
         {loadingProducts ? (
@@ -375,54 +233,6 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             loading={false}
             emptyTitle="New collection releasing soon"
             emptyDescription="Our craftsmen are preparing the next drop. Check back shortly or browse our current catalog."
-            onNavigate={onNavigate}
-          />
-        )}
-      </section>
-
-      {/* Best Sellers Section */}
-      <section className="max-w-[1660px] mx-auto px-4 sm:px-6 lg:px-8">
-        {loadingProducts ? (
-          <div className="flex items-end justify-between pb-3 sm:pb-3.5 border-b border-neutral-200 mb-5 sm:mb-6">
-            <div className="h-7 w-40 skeleton-shimmer rounded-sm" />
-            <div className="h-4 w-16 skeleton-shimmer rounded-sm" />
-          </div>
-        ) : (
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.2 }}
-            transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
-            className="flex items-end justify-between pb-3 sm:pb-3.5 border-b border-neutral-200 mb-5 sm:mb-6"
-          >
-            <div>
-              <p className="text-[10px] sm:text-xs font-medium tracking-[0.2em] uppercase text-neutral-400 mb-0.5">
-                Customer Favorites
-              </p>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">Best Selling</h2>
-            </div>
-            <button
-              onClick={() => onNavigate('/shop?filter=best')}
-              className="text-xs font-bold uppercase tracking-wider text-black hover:underline flex items-center gap-1 cursor-pointer group shrink-0"
-            >
-              <span>View All</span>
-              <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
-            </button>
-          </motion.div>
-        )}
-
-        {loadingProducts ? (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <ProductCardSkeleton key={i} />
-            ))}
-          </div>
-        ) : (
-          <ProductGrid
-            products={bestSellers}
-            loading={false}
-            emptyTitle="Top picks curating soon"
-            emptyDescription="Our most-loved menswear essentials will appear here shortly."
             onNavigate={onNavigate}
           />
         )}

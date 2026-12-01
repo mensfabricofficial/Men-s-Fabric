@@ -129,6 +129,7 @@ export const AdminProducts: React.FC = () => {
   const [sku, setSku] = useState('');
   const [barcode, setBarcode] = useState('');
   const [category, setCategory] = useState('');
+  const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [brandSupplier, setBrandSupplier] = useState('');
   const [gender, setGender] = useState<'men' | 'women' | 'unisex' | 'kids'>('men');
   const [fabric, setFabric] = useState('');
@@ -205,6 +206,7 @@ export const AdminProducts: React.FC = () => {
     if (!modalOpen) return;
     if (!category && categories.length > 0) {
       setCategory(categories[0].id);
+      setCategoryIds((prev) => (prev.length > 0 ? prev : [categories[0].id]));
     }
     if (!brandSupplier && suppliers.length > 0) {
       setBrandSupplier(suppliers[0].id);
@@ -227,7 +229,9 @@ export const AdminProducts: React.FC = () => {
     setSlug('');
     setSku('');
     setBarcode('');
-    setCategory(categories[0]?.id || '');
+    const defaultCatId = categories[0]?.id || '';
+    setCategory(defaultCatId);
+    setCategoryIds(defaultCatId ? [defaultCatId] : []);
     setBrandSupplier(suppliers[0]?.id || '');
     setGender('men');
     setFabric('');
@@ -259,7 +263,15 @@ export const AdminProducts: React.FC = () => {
     setSku(prod.sku || '');
     setBarcode(prod.barcode || '');
     const validCat = categories.find((c) => c.id === prod.category || c.slug === prod.category);
-    setCategory(validCat?.id || categories[0]?.id || '');
+    const primaryCatId = validCat?.id || categories[0]?.id || '';
+    setCategory(primaryCatId);
+    const existingExtraIds = Array.isArray(prod.categoryIds)
+      ? prod.categoryIds
+          .map((cid) => categories.find((c) => c.id === cid || c.slug === cid)?.id || cid)
+          .filter(Boolean)
+      : [];
+    const mergedCatIds = Array.from(new Set([primaryCatId, ...existingExtraIds].filter(Boolean)));
+    setCategoryIds(mergedCatIds);
     if (prod.supplierId && suppliers.some((s) => s.id === prod.supplierId)) {
       setBrandSupplier(prod.supplierId);
     } else if (prod.supplierName) {
@@ -458,6 +470,8 @@ export const AdminProducts: React.FC = () => {
         ? variants.reduce((s, v) => s + (Number(v.stock) || 0), 0)
         : Math.max(0, Number(totalStock) || 0);
 
+    const normalizedCategoryIds = Array.from(new Set([chosenCat.id, ...categoryIds].filter(Boolean)));
+
     const basePayload = {
       name: name.trim(),
       slug: autoSlug,
@@ -465,6 +479,7 @@ export const AdminProducts: React.FC = () => {
       barcode: barcode.trim() || undefined,
       category: chosenCat.id,
       categoryName: chosenCat.name,
+      categoryIds: normalizedCategoryIds,
       brand: 'Selvee',
       supplierId: matchedSupplier.id,
       supplierName: matchedSupplier.name,
@@ -1855,7 +1870,13 @@ service cloud.firestore {
                     <select
                       required
                       value={category}
-                      onChange={(e) => setCategory(e.target.value)}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setCategory(nextId);
+                        if (nextId) {
+                          setCategoryIds((prev) => Array.from(new Set([nextId, ...prev])));
+                        }
+                      }}
                       className="w-full h-[42px] appearance-none px-3.5 pr-9 bg-white border border-neutral-300 rounded-lg text-neutral-900 focus:outline-none focus:border-black cursor-pointer transition-colors"
                     >
                       <option value="">
@@ -2168,45 +2189,146 @@ service cloud.firestore {
                   </div>
                 )}
 
-                {/* Compact Storefront Visibility + Optional Variants / Description */}
-                <div className="pt-2 flex flex-wrap items-center justify-between gap-3 text-xs text-neutral-700">
-                  <div className="flex flex-wrap items-center gap-4">
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={newArrival}
-                        onChange={(e) => setNewArrival(e.target.checked)}
-                        className="accent-black w-3.5 h-3.5"
-                      />
-                      <span>New Arrival</span>
-                    </label>
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={featured}
-                        onChange={(e) => setFeatured(e.target.checked)}
-                        className="accent-black w-3.5 h-3.5"
-                      />
-                      <span>Featured</span>
-                    </label>
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={bestSeller}
-                        onChange={(e) => setBestSeller(e.target.checked)}
-                        className="accent-black w-3.5 h-3.5"
-                      />
-                      <span>Best Seller</span>
-                    </label>
+                {/* Storefront Placement: Which sections & categories this product appears in */}
+                <div className="p-3.5 rounded-xl border border-neutral-200 bg-neutral-50/75 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-bold text-neutral-900">
+                        Storefront Placement (Where this product goes)
+                      </h4>
+                      <p className="text-[11px] text-neutral-500">
+                        Select the homepage sections and categories where this product will show.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStockMode((prev) => (prev === 'variants' ? 'simple' : 'variants'))}
+                      className="text-[11px] font-semibold text-neutral-600 hover:text-black underline underline-offset-2 cursor-pointer"
+                    >
+                      {stockMode === 'variants' ? 'Hide Size/Color Matrix' : '+ Size / Color Stock Matrix'}
+                    </button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setStockMode((prev) => (prev === 'variants' ? 'simple' : 'variants'))}
-                    className="text-[11px] font-semibold text-neutral-600 hover:text-black underline underline-offset-2 cursor-pointer"
-                  >
-                    {stockMode === 'variants' ? 'Hide Size/Color Matrix' : '+ Size / Color Stock Matrix'}
-                  </button>
+                  {/* Store Sections */}
+                  <div className="space-y-1.5">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                      Homepage &amp; Shop Sections
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <label
+                        className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs cursor-pointer transition-colors ${
+                          newArrival
+                            ? 'bg-black text-white border-black font-semibold'
+                            : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-400'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={newArrival}
+                          onChange={(e) => setNewArrival(e.target.checked)}
+                          className="accent-black w-3.5 h-3.5"
+                        />
+                        <span>New Arrivals</span>
+                      </label>
+
+                      <label
+                        className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs cursor-pointer transition-colors ${
+                          bestSeller
+                            ? 'bg-black text-white border-black font-semibold'
+                            : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-400'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={bestSeller}
+                          onChange={(e) => setBestSeller(e.target.checked)}
+                          className="accent-black w-3.5 h-3.5"
+                        />
+                        <span>Best Selling</span>
+                      </label>
+
+                      <label
+                        className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs cursor-pointer transition-colors ${
+                          featured
+                            ? 'bg-black text-white border-black font-semibold'
+                            : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-400'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={featured}
+                          onChange={(e) => setFeatured(e.target.checked)}
+                          className="accent-black w-3.5 h-3.5"
+                        />
+                        <span>Featured Picks</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Categories Assignment */}
+                  {categories.length > 0 && (
+                    <div className="space-y-1.5">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                        Categories
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {categories.map((cat) => {
+                          const isSelected = category === cat.id || categoryIds.includes(cat.id);
+                          return (
+                            <label
+                              key={cat.id}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                                isSelected
+                                  ? 'bg-neutral-900 text-white border-neutral-900 font-semibold'
+                                  : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-400'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={(e) => {
+                                  const checked = e.target.checked;
+                                  if (checked) {
+                                    if (!category) setCategory(cat.id);
+                                    setCategoryIds((prev) => Array.from(new Set([...prev, cat.id])));
+                                  } else {
+                                    const next = categoryIds.filter((id) => id !== cat.id);
+                                    if (next.length === 0) return; // keep at least 1 category assigned
+                                    setCategoryIds(next);
+                                    if (category === cat.id) setCategory(next[0]);
+                                  }
+                                }}
+                                className="accent-black w-3.5 h-3.5"
+                              />
+                              <span>{cat.name}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Live Destination Preview */}
+                  <div className="pt-1 border-t border-neutral-200/80 text-[11px] text-neutral-600 flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-neutral-800">Will show in:</span>
+                    {!active ? (
+                      <span className="text-amber-700 font-medium">Inactive / Draft (hidden from storefront)</span>
+                    ) : (
+                      <span>
+                        {[
+                          newArrival ? 'New Arrivals' : null,
+                          bestSeller ? 'Best Selling' : null,
+                          featured ? 'Featured' : null,
+                          ...categories
+                            .filter((c) => category === c.id || categoryIds.includes(c.id))
+                            .map((c) => c.name),
+                          'All Products (Shop)',
+                        ]
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {(stockMode === 'variants' || variants.length > 0) && (

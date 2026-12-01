@@ -26,7 +26,8 @@ import {
   X,
   Clock,
   Globe,
-  FileText
+  FileText,
+  RotateCcw
 } from 'lucide-react';
 import { SiteSettings, PaymentSettings, MfsGatewayConfig } from '../types';
 import { settingsService, defaultSettings, defaultPaymentSettings } from '../services/settingsService';
@@ -38,11 +39,13 @@ import { useNotifications } from '../context/NotificationContext';
 import { db } from '../lib/firebase';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { AdminPageHeader } from './AdminLayout';
+import { AdminResetModal } from './AdminResetModal';
 
 export const AdminSettings: React.FC = () => {
   const { currentUser } = useAuth();
   const { permission: notifPermission, requestMobileAlerts, sendTestAdminOrderAlert } = useNotifications();
-  const [activeTab, setActiveTab] = useState<'general' | 'sizeguide' | 'apikeys' | 'devices'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'sizeguide' | 'apikeys' | 'devices' | 'reset'>('general');
+  const [resetModalOpen, setResetModalOpen] = useState(false);
   const [settings, setSettings] = useState<SiteSettings>(defaultSettings);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -294,6 +297,16 @@ export const AdminSettings: React.FC = () => {
       <AdminPageHeader
         title="Store & System Configuration"
         subtitle="Manage payment gateways, size charts, API keys & device security."
+        actions={
+          <button
+            type="button"
+            onClick={() => setResetModalOpen(true)}
+            className="px-3.5 py-2 bg-white border border-neutral-300 hover:border-black rounded-lg text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer text-neutral-900 transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Fresh Reset</span>
+          </button>
+        }
       />
 
       {/* Tabs Navigation */}
@@ -353,6 +366,19 @@ export const AdminSettings: React.FC = () => {
               {devices.filter((d) => d.status === 'pending').length}
             </span>
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('reset')}
+          className={`pb-3 px-4 flex items-center gap-2 border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            activeTab === 'reset'
+              ? 'border-black text-black'
+              : 'border-transparent text-neutral-400 hover:text-neutral-800'
+          }`}
+        >
+          <RotateCcw className="w-4 h-4" />
+          <span>Fresh Reset</span>
         </button>
 
         <button
@@ -1368,6 +1394,45 @@ export const AdminSettings: React.FC = () => {
           </div>
         );
       })()}
+
+      {/* TAB 5: Fresh Reset (Firebase-Safe) */}
+      {activeTab === 'reset' && (
+        <div className="bg-white border border-neutral-200 rounded-xl p-6 sm:p-8 space-y-5 text-xs shadow-xs animate-fade-in">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-200">
+            <div>
+              <div className="flex items-center gap-2">
+                <RotateCcw className="w-5 h-5 text-neutral-900" />
+                <h2 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900">
+                  Fresh Store &amp; Cache Reset
+                </h2>
+              </div>
+              <p className="text-[11px] text-neutral-500 mt-0.5">
+                Reset test orders, POS sales, expenses, logs, alerts, and local browser caches cleanly while keeping your Firebase connection, API keys, Admin login, and approved devices 100% safe.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setResetModalOpen(true)}
+              className="px-4 py-2.5 bg-black hover:bg-neutral-800 text-white rounded-lg font-bold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer shrink-0 w-fit"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Open Fresh Reset</span>
+            </button>
+          </div>
+
+          <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-2.5 text-emerald-950">
+            <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-xs">Firebase Stays Connected</p>
+              <p className="text-[11px] text-emerald-800 mt-0.5">
+                Resetting operational records or caches will never disconnect Firebase, remove your admin account, or revoke approved devices.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <AdminResetModal open={resetModalOpen} onClose={() => setResetModalOpen(false)} />
 
     </div>
   );

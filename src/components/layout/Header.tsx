@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   ShoppingBag, 
   Heart, 
@@ -8,14 +8,15 @@ import {
   X, 
   ShieldCheck,
   Package,
-  LogOut
+  LogOut,
+  ArrowRight
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useAuth } from '../../context/AuthContext';
-import { Category } from '../../types';
-import { productService } from '../../services/productService';
+import { Category, Product } from '../../types';
+import { productService, getProductUrlSlug } from '../../services/productService';
 import { settingsService, defaultSettings } from '../../services/settingsService';
 
 import { BrandLogo } from '../common/BrandLogo';
@@ -32,15 +33,20 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
   const { wishlistIds } = useWishlist();
   const { currentUser, isAdmin, logOut } = useAuth();
 
+  const headerRef = useRef<HTMLElement>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [products, setProducts] = useState<Product[]>(() => productService.getInstantActiveProducts() || []);
   const [categories, setCategories] = useState<Category[]>(() => (productService.getInstantCategories() || []).filter((c) => c.active));
   const initialSettings = settingsService.getInstantSettings() || defaultSettings;
   const [announcement, setAnnouncement] = useState(() => initialSettings.announcementText || 'Welcome to Selvee — Save 5% on online payment!');
   const [announcementActive, setAnnouncementActive] = useState(() => initialSettings.announcementActive !== false);
 
   useEffect(() => {
+    const unsubProducts = productService.subscribeToActiveProducts((list) => {
+      setProducts(list);
+    });
     const unsubCategories = productService.subscribeToCategories((cats) => {
       setCategories(cats.filter((c) => c.active));
     });
@@ -49,10 +55,29 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
       setAnnouncementActive(s.announcementActive !== false);
     });
     return () => {
+      unsubProducts();
       unsubCategories();
       unsubSettings();
     };
   }, []);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSearchOpen(false);
+    };
+    const handlePointerDown = (e: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [searchOpen]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -68,13 +93,75 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
     };
   }, [mobileMenuOpen]);
 
+  const trimmedQuery = searchQuery.trim();
+
+  const categoryNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    categories.forEach((c) => {
+      if (c.id) map.set(c.id, c.name);
+      if (c.slug) map.set(c.slug, c.name);
+    });
+    return map;
+  }, [categories]);
+
+  const searchResults = useMemo(() => {
+    const q = trimmedQuery.toLowerCase();
+    if (!q) return [];
+
+    const scored: Array<{ product: Product; rank: number }> = [];
+    for (const p of products) {
+      const nameLower = (p.name || '').toLowerCase();
+      const skuLower = (p.sku || '').toLowerCase();
+      const catLabel = categoryNameMap.get(p.category) || p.category || '';
+      const catLower = catLabel.toLowerCase();
+      const fabricLower = (p.fabric || '').toLowerCase();
+      const descLower = (p.description || '').toLowerCase();
+      const variantMatch = Array.isArray(p.variants)
+        ? p.variants.some((v) => (v.sku || '').toLowerCase().includes(q))
+        : false;
+
+      let rank = -1;
+      if (skuLower === q || nameLower.startsWith(q)) {
+        rank = 0;
+      } else if (nameLower.includes(q) || skuLower.includes(q) || variantMatch) {
+        rank = 1;
+      } else if (catLower.includes(q) || fabricLower.includes(q)) {
+        rank = 2;
+      } else if (descLower.includes(q)) {
+        rank = 3;
+      }
+
+      if (rank >= 0) {
+        scored.push({ product: p, rank });
+      }
+    }
+
+    scored.sort((a, b) => a.rank - b.rank);
+    return scored.map((item) => item.product);
+  }, [products, categoryNameMap, trimmedQuery]);
+
+  const handleSelectSearchProduct = (product: Product) => {
+    onNavigate(`/product/${getProductUrlSlug(product)}`);
+    setSearchOpen(false);
+    setMobileMenuOpen(false);
+    setSearchQuery('');
+  };
+
+  const handleViewAllSearchResults = () => {
+    if (!trimmedQuery) return;
+    onNavigate(`/shop?search=${encodeURIComponent(trimmedQuery)}`);
+    setSearchOpen(false);
+    setMobileMenuOpen(false);
+  };
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      onNavigate(`/shop?search=${encodeURIComponent(searchQuery.trim())}`);
-      setSearchOpen(false);
-      setMobileMenuOpen(false);
+    if (!trimmedQuery) return;
+    if (searchResults.length === 1) {
+      handleSelectSearchProduct(searchResults[0]);
+      return;
     }
+    handleViewAllSearchResults();
   };
 
   const navLinks = [
@@ -90,7 +177,7 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-neutral-200 shadow-xs">
+      <header ref={headerRef} className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-neutral-200 shadow-xs">
         {/* Announcement Bar */}
         {announcementActive && (
           <div className="bg-black text-white text-[11px] sm:text-xs font-medium py-2 px-4 text-center tracking-wide flex items-center justify-center gap-2">
@@ -260,7 +347,7 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
           </div>
         </div>
 
-        {/* Expandable Search Bar */}
+        {/* Expandable Instant Search Bar */}
         <AnimatePresence initial={false}>
           {searchOpen && (
             <motion.div
@@ -268,36 +355,161 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="overflow-hidden bg-neutral-50 border-t border-neutral-200"
+              className="overflow-hidden bg-neutral-50 border-t border-neutral-200 shadow-lg"
             >
-              <div className="p-4">
-                <form onSubmit={handleSearchSubmit} className="max-w-3xl mx-auto flex items-center gap-2">
+              <div className="p-3.5 sm:p-4 max-w-3xl mx-auto">
+                <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
                   <div className="flex-1">
                     <FloatingInput
                       compact
-                      label="Search products by name, fabric, or SKU"
+                      label="Type product name, fabric, or SKU..."
                       labelBgClass="bg-[linear-gradient(to_bottom,#fafafa_50%,#ffffff_50%)]"
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       autoFocus
                       leftIcon={<Search className="w-4 h-4" />}
+                      rightElement={
+                        searchQuery ? (
+                          <button
+                            type="button"
+                            onClick={() => setSearchQuery('')}
+                            aria-label="Clear search"
+                            className="p-1 text-neutral-400 hover:text-black rounded-full transition-colors cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        ) : undefined
+                      }
                     />
                   </div>
                   <button
-                    type="submit"
-                    className="h-10 px-5 bg-black text-white text-xs font-semibold uppercase tracking-wider rounded-[6px] hover:bg-neutral-800 transition-colors cursor-pointer shrink-0"
-                  >
-                    Search
-                  </button>
-                  <button
                     type="button"
                     onClick={() => setSearchOpen(false)}
-                    className="p-2 text-neutral-500 hover:text-black cursor-pointer"
+                    aria-label="Close search"
+                    className="h-10 w-10 flex items-center justify-center text-neutral-500 hover:text-black hover:bg-neutral-200/60 rounded-[6px] transition-colors cursor-pointer shrink-0"
                   >
                     <X className="w-5 h-5" />
                   </button>
                 </form>
+
+                {/* Instant Live Results */}
+                {trimmedQuery.length > 0 && (
+                  <div className="mt-3 bg-white border border-neutral-200 rounded-xl shadow-sm overflow-hidden">
+                    {searchResults.length > 0 ? (
+                      <>
+                        <div className="px-3.5 py-2 border-b border-neutral-100 flex items-center justify-between gap-2 bg-neutral-50/70">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 lining-nums tabular-nums">
+                            {searchResults.length} {searchResults.length === 1 ? 'Product' : 'Products'} Found
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleViewAllSearchResults}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-black hover:underline cursor-pointer"
+                          >
+                            <span>View All</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                        </div>
+
+                        <div className="max-h-[55vh] overflow-y-auto divide-y divide-neutral-100">
+                          {searchResults.slice(0, 8).map((product) => {
+                            const regularPrice = Math.max(0, Number(product.price) || 0);
+                            const saleVal = typeof product.salePrice === 'number' && product.salePrice > 0 ? product.salePrice : 0;
+                            const isSale = saleVal > 0 && saleVal < regularPrice;
+                            const currentPrice = isSale ? saleVal : regularPrice;
+                            const discountPercent = isSale && regularPrice > 0 ? Math.round(((regularPrice - saleVal) / regularPrice) * 100) : 0;
+                            const thumb =
+                              (typeof product.thumbnail === 'string' && product.thumbnail.trim()) ||
+                              (Array.isArray(product.images) ? product.images.find((u) => typeof u === 'string' && u.trim())?.trim() : '') ||
+                              '';
+                            const displaySku = product.sku || product.variants?.[0]?.sku || '';
+                            const isOutOfStock = (Number(product.totalStock) || 0) <= 0;
+                            const categoryLabel =
+                              categoryNameMap.get(product.category) ||
+                              (!/^cat-/i.test(product.category || '') ? product.category : '');
+
+                            return (
+                              <button
+                                key={product.id}
+                                type="button"
+                                onClick={() => handleSelectSearchProduct(product)}
+                                className="w-full text-left px-3.5 py-2.5 hover:bg-neutral-50 active:bg-neutral-100 transition-colors flex items-center gap-3 cursor-pointer group"
+                              >
+                                <div className="w-11 h-14 rounded-lg overflow-hidden bg-neutral-100 shrink-0 border border-neutral-200/70">
+                                  {thumb ? (
+                                    <img
+                                      src={thumb}
+                                      alt={product.name}
+                                      loading="lazy"
+                                      className="w-full h-full object-cover object-[50%_20%] group-hover:scale-105 transition-transform duration-300"
+                                    />
+                                  ) : (
+                                    <div className="w-full h-full flex items-center justify-center text-neutral-400">
+                                      <Package className="w-4 h-4" />
+                                    </div>
+                                  )}
+                                </div>
+
+                                <div className="flex-1 min-w-0">
+                                  <p className="font-heading text-xs sm:text-sm font-bold uppercase tracking-[-0.01em] text-neutral-900 truncate">
+                                    {product.name}
+                                  </p>
+                                  <div className="flex items-center gap-2 mt-0.5 text-[11px] text-neutral-500 truncate">
+                                    {categoryLabel && <span>{categoryLabel}</span>}
+                                    {displaySku && (
+                                      <>
+                                        {categoryLabel && <span aria-hidden="true">·</span>}
+                                        <span className="lining-nums tabular-nums">{displaySku}</span>
+                                      </>
+                                    )}
+                                    {isOutOfStock && (
+                                      <span className="px-1.5 py-0.5 bg-neutral-900 text-white text-[9px] font-bold uppercase rounded-sm tracking-wider">
+                                        Sold Out
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="text-right shrink-0 lining-nums tabular-nums">
+                                  <p className="text-xs sm:text-sm font-bold text-neutral-950 whitespace-nowrap">
+                                    BDT {currentPrice.toLocaleString('en-BD')}
+                                  </p>
+                                  {isSale && (
+                                    <p className="text-[10px] sm:text-[11px] whitespace-nowrap">
+                                      <span className="text-neutral-400 line-through mr-1">
+                                        BDT {regularPrice.toLocaleString('en-BD')}
+                                      </span>
+                                      <span className="text-red-600 font-bold">-{discountPercent}%</span>
+                                    </p>
+                                  )}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="px-4 py-6 text-center">
+                        <p className="text-xs sm:text-sm font-medium text-neutral-600">
+                          No products found for <span className="font-semibold text-neutral-900">"{trimmedQuery}"</span>
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onNavigate('/shop');
+                            setSearchOpen(false);
+                            setSearchQuery('');
+                          }}
+                          className="mt-2.5 inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-black text-white text-[11px] font-semibold uppercase tracking-wider rounded-[6px] hover:bg-neutral-800 transition-colors cursor-pointer"
+                        >
+                          <span>Browse All Products</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </motion.div>
           )}
@@ -339,73 +551,173 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
               </button>
             </div>
 
-            {/* Mobile Search */}
+            {/* Mobile Instant Search */}
             <form onSubmit={handleSearchSubmit} className="p-4 border-b border-neutral-100 shrink-0 bg-white">
               <FloatingInput
                 compact
-                label="Search catalog"
+                label="Search products by name or SKU"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 leftIcon={<Search className="w-4 h-4" />}
+                rightElement={
+                  searchQuery ? (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="p-1 text-neutral-400 hover:text-black rounded-full transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  ) : undefined
+                }
               />
             </form>
 
-            {/* Scrollable Navigation Links */}
+            {/* Scrollable Body: Live Search Results when typing, otherwise Navigation Links */}
             <div className="flex-1 overflow-y-auto py-3 px-4 space-y-1">
-              {navLinks.map((link) => (
-                <button
-                  key={link.label}
-                  type="button"
-                  onClick={() => {
-                    onNavigate(link.href);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`w-full text-left py-3 text-xs font-semibold uppercase tracking-wider border-b border-neutral-100 transition-colors cursor-pointer flex items-center justify-between ${
-                    currentRoute === link.href ? 'text-black font-bold' : 'text-neutral-700 hover:text-black'
-                  }`}
-                >
-                  <span>{link.label}</span>
-                </button>
-              ))}
-
-              {/* Wishlist Shortcut on Mobile */}
-              <button
-                type="button"
-                onClick={() => {
-                  onNavigate('/wishlist');
-                  setMobileMenuOpen(false);
-                }}
-                className="w-full text-left py-3 text-xs font-semibold uppercase tracking-wider text-neutral-700 hover:text-black border-b border-neutral-100 transition-colors cursor-pointer flex items-center justify-between"
-              >
-                <span>Wishlist</span>
-                {wishlistIds.length > 0 && (
-                  <span className="px-2 py-0.5 bg-black text-white text-[10px] font-bold rounded-full tabular-nums">
-                    {wishlistIds.length}
-                  </span>
-                )}
-              </button>
-
-              {/* Mobile Categories Section */}
-              {categories.length > 0 && (
-                <div className="pt-4 pb-2">
-                  <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest mb-2.5">Categories</p>
-                  <div className="pl-3 space-y-1 border-l-2 border-neutral-200">
-                    {categories.map((c) => (
+              {trimmedQuery.length > 0 ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between py-1">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400 lining-nums tabular-nums">
+                      {searchResults.length} {searchResults.length === 1 ? 'Result' : 'Results'}
+                    </span>
+                    {searchResults.length > 0 && (
                       <button
-                        key={c.id}
                         type="button"
-                        onClick={() => {
-                          onNavigate(`/category/${c.slug || c.id}`);
-                          setMobileMenuOpen(false);
-                        }}
-                        className="w-full text-left py-2 text-xs font-medium text-neutral-600 hover:text-black cursor-pointer"
+                        onClick={handleViewAllSearchResults}
+                        className="text-[11px] font-semibold uppercase tracking-wider text-black hover:underline cursor-pointer flex items-center gap-1"
                       >
-                        {c.name}
+                        <span>View All</span>
+                        <ArrowRight className="w-3 h-3" />
                       </button>
-                    ))}
+                    )}
                   </div>
+
+                  {searchResults.length > 0 ? (
+                    <div className="divide-y divide-neutral-100">
+                      {searchResults.slice(0, 10).map((product) => {
+                        const regularPrice = Math.max(0, Number(product.price) || 0);
+                        const saleVal = typeof product.salePrice === 'number' && product.salePrice > 0 ? product.salePrice : 0;
+                        const isSale = saleVal > 0 && saleVal < regularPrice;
+                        const currentPrice = isSale ? saleVal : regularPrice;
+                        const thumb =
+                          (typeof product.thumbnail === 'string' && product.thumbnail.trim()) ||
+                          (Array.isArray(product.images) ? product.images.find((u) => typeof u === 'string' && u.trim())?.trim() : '') ||
+                          '';
+                        const displaySku = product.sku || product.variants?.[0]?.sku || '';
+
+                        return (
+                          <button
+                            key={product.id}
+                            type="button"
+                            onClick={() => handleSelectSearchProduct(product)}
+                            className="w-full text-left py-2.5 flex items-center gap-3 active:bg-neutral-50 transition-colors cursor-pointer"
+                          >
+                            <div className="w-10 h-12 rounded-md overflow-hidden bg-neutral-100 shrink-0 border border-neutral-200/70">
+                              {thumb ? (
+                                <img
+                                  src={thumb}
+                                  alt={product.name}
+                                  loading="lazy"
+                                  className="w-full h-full object-cover object-[50%_20%]"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-neutral-400">
+                                  <Package className="w-3.5 h-3.5" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="font-heading text-xs font-bold uppercase tracking-[-0.01em] text-neutral-900 truncate">
+                                {product.name}
+                              </p>
+                              <div className="flex items-center gap-1.5 mt-0.5 text-[11px] lining-nums tabular-nums">
+                                <span className="font-bold text-neutral-950">
+                                  BDT {currentPrice.toLocaleString('en-BD')}
+                                </span>
+                                {displaySku && (
+                                  <span className="text-neutral-400 truncate">· {displaySku}</span>
+                                )}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="py-8 text-center">
+                      <p className="text-xs font-medium text-neutral-500">
+                        No products found for "{trimmedQuery}"
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        className="mt-3 px-3.5 py-1.5 border border-neutral-300 rounded-[6px] text-[11px] font-semibold uppercase tracking-wider text-neutral-800 hover:border-black cursor-pointer"
+                      >
+                        Clear Search
+                      </button>
+                    </div>
+                  )}
                 </div>
+              ) : (
+                <>
+                  {navLinks.map((link) => (
+                    <button
+                      key={link.label}
+                      type="button"
+                      onClick={() => {
+                        onNavigate(link.href);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={`w-full text-left py-3 text-xs font-semibold uppercase tracking-wider border-b border-neutral-100 transition-colors cursor-pointer flex items-center justify-between ${
+                        currentRoute === link.href ? 'text-black font-bold' : 'text-neutral-700 hover:text-black'
+                      }`}
+                    >
+                      <span>{link.label}</span>
+                    </button>
+                  ))}
+
+                  {/* Wishlist Shortcut on Mobile */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNavigate('/wishlist');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="w-full text-left py-3 text-xs font-semibold uppercase tracking-wider text-neutral-700 hover:text-black border-b border-neutral-100 transition-colors cursor-pointer flex items-center justify-between"
+                  >
+                    <span>Wishlist</span>
+                    {wishlistIds.length > 0 && (
+                      <span className="px-2 py-0.5 bg-black text-white text-[10px] font-bold rounded-full tabular-nums">
+                        {wishlistIds.length}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* Mobile Categories Section */}
+                  {categories.length > 0 && (
+                    <div className="pt-4 pb-2">
+                      <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest mb-2.5">Categories</p>
+                      <div className="pl-3 space-y-1 border-l-2 border-neutral-200">
+                        {categories.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              onNavigate(`/category/${c.slug || c.id}`);
+                              setMobileMenuOpen(false);
+                            }}
+                            className="w-full text-left py-2 text-xs font-medium text-neutral-600 hover:text-black cursor-pointer"
+                          >
+                            {c.name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 

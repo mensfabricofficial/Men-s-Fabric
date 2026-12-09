@@ -224,7 +224,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         {loadingProducts ? (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
             {Array.from({ length: 4 }).map((_, i) => (
-              <ProductCardSkeleton key={i} />
+              <ProductCardSkeleton key={i} aspectClassName="aspect-square" />
             ))}
           </div>
         ) : (
@@ -234,6 +234,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             emptyTitle="New collection releasing soon"
             emptyDescription="Our craftsmen are preparing the next drop. Check back shortly or browse our current catalog."
             onNavigate={onNavigate}
+            cardImageAspect="square"
           />
         )}
       </section>

@@ -9,13 +9,16 @@ interface ProductCardProps {
   product: Product;
   onQuickView?: (product: Product) => void;
   onNavigate: (route: string) => void;
+  imageAspect?: 'portrait' | 'square';
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   onQuickView,
   onNavigate,
+  imageAspect = 'portrait',
 }) => {
+  const aspectClass = imageAspect === 'square' ? 'aspect-square' : 'aspect-[9/10]';
   const regularPrice = Math.max(0, Number(product.price) || 0);
   const saleVal = typeof product.salePrice === 'number' && product.salePrice > 0 ? product.salePrice : 0;
   const isSale = saleVal > 0 && saleVal < regularPrice;
@@ -44,7 +47,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     >
       {!cardReady && (
         <div className="absolute inset-0 z-20">
-          <ProductCardSkeleton />
+          <ProductCardSkeleton aspectClassName={aspectClass} />
         </div>
       )}
 
@@ -54,8 +57,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           cardReady ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
-        {/* Standalone 9:10 Image Frame (slightly taller than square, compact above unboxed text) */}
-        <div className="relative aspect-[9/10] w-full rounded-xl overflow-hidden bg-neutral-100 shadow-xs group-hover:shadow-lg transition-shadow duration-300">
+        {/* Standalone Image Frame */}
+        <div className={`relative ${aspectClass} w-full rounded-xl overflow-hidden bg-neutral-100 shadow-xs group-hover:shadow-lg transition-shadow duration-300`}>
           <ProgressiveImage
             src={primaryImage}
             alt={product.name}

@@ -40,10 +40,12 @@ export const CategoryCardSkeleton: React.FC = () => {
   );
 };
 
-export const ProductCardSkeleton: React.FC = () => {
+export const ProductCardSkeleton: React.FC<{ aspectClassName?: string }> = ({
+  aspectClassName = 'aspect-[9/10]',
+}) => {
   return (
     <div aria-hidden="true" className="flex flex-col select-none">
-      <div className="aspect-[9/10] w-full rounded-xl overflow-hidden border border-neutral-200/70 skeleton-shimmer" />
+      <div className={`${aspectClassName} w-full rounded-xl overflow-hidden border border-neutral-200/70 skeleton-shimmer`} />
       <div className="pt-2 sm:pt-2.5 px-0.5 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <div className="h-3.5 w-2/3 rounded-sm skeleton-shimmer" />

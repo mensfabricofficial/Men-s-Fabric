@@ -14,6 +14,7 @@ interface ProductGridProps {
   onQuickView?: (product: Product) => void;
   onNavigate: (route: string) => void;
   onResetFilters?: () => void;
+  cardImageAspect?: 'portrait' | 'square';
 }
 
 export const ProductGrid: React.FC<ProductGridProps> = ({
@@ -24,12 +25,15 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   onQuickView,
   onNavigate,
   onResetFilters,
+  cardImageAspect = 'portrait',
 }) => {
+  const skeletonAspectClass = cardImageAspect === 'square' ? 'aspect-square' : 'aspect-[9/10]';
+
   if (loading) {
     return (
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
         {Array.from({ length: 8 }).map((_, i) => (
-          <ProductCardSkeleton key={i} />
+          <ProductCardSkeleton key={i} aspectClassName={skeletonAspectClass} />
         ))}
       </div>
     );
@@ -65,6 +69,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
             product={product}
             onQuickView={onQuickView}
             onNavigate={onNavigate}
+            imageAspect={cardImageAspect}
           />
         </motion.div>
       ))}

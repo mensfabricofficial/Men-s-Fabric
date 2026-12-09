@@ -181,6 +181,50 @@ export const ProductDetailsPage: React.FC<ProductDetailsPageProps> = ({
     };
   }, [productIdOrSlug]);
 
+  useEffect(() => {
+    if (!product || typeof document === 'undefined') return;
+    const prevTitle = document.title;
+    const regularPrice = Math.max(0, Number(product.price) || 0);
+    const saleVal = typeof product.salePrice === 'number' && product.salePrice > 0 ? product.salePrice : 0;
+    const currentPrice = saleVal > 0 && saleVal < regularPrice ? saleVal : regularPrice;
+    const pageTitle = `${product.name} — BDT ${currentPrice.toLocaleString('en-BD')} | Selvee`;
+    const desc = (
+      product.description ||
+      `Shop ${product.name} for BDT ${currentPrice.toLocaleString('en-BD')} at Selvee. Premium Bangladeshi menswear with fast nationwide Cash on Delivery.`
+    )
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 155);
+    const origin = window.location.origin;
+    const canonicalUrl = `${origin}/product/${getProductUrlSlug(product)}`;
+    const ogImg = `${origin}/api/og-image/${encodeURIComponent(product.id)}.jpg`;
+
+    document.title = pageTitle;
+    const setMeta = (attr: 'name' | 'property', key: string, value: string) => {
+      let el = document.querySelector(`meta[${attr}="${key}"]`);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', value);
+    };
+
+    setMeta('name', 'description', desc);
+    setMeta('property', 'og:type', 'product');
+    setMeta('property', 'og:title', pageTitle);
+    setMeta('property', 'og:description', desc);
+    setMeta('property', 'og:url', canonicalUrl);
+    setMeta('property', 'og:image', ogImg);
+    setMeta('name', 'twitter:title', pageTitle);
+    setMeta('name', 'twitter:description', desc);
+    setMeta('name', 'twitter:image', ogImg);
+
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [product]);
+
   if (loading) {
     return <ProductDetailsSkeleton />;
   }
